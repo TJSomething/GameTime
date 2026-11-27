@@ -83,7 +83,7 @@ type GameIdleProcessor
                     existingGames
                     |> Seq.filter (fun g ->
                         match g.UpdateFinishedAt with
-                        | Some d -> DateTime.Now.AddDays(-90) < d
+                        | Some d -> DateTime.Now.AddDays(-30) < d
                         | None -> false
                     )
                     |> Seq.map _.Id
