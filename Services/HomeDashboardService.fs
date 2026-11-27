@@ -23,8 +23,12 @@ type HomeDashboardService(serviceProvider: IServiceProvider, logger: ILogger<Hom
     static member REFRESH_DURATION_SECONDS = 60
     static member PLAYER_COUNT_MAX = 8
         
+    [<Obsolete("This report has been removed but I'm keeping this key for reference.")>]
     static member getReportRecentTopGamesByPlayerCountKey (count: int) =
         $"dashboard-report:recent-most-played:players:{count}"
+        
+    static member getReportMostPopularNowByPlayerCountKey (count: int) =
+        $"dashboard-report:popular-now:players:{count}"
     
     /// <summary>
     /// triggers an update of the dashboard
@@ -102,12 +106,12 @@ type HomeDashboardService(serviceProvider: IServiceProvider, logger: ILogger<Hom
                             randomGames
                     
                     for playerCount in [1..HomeDashboardService.PLAYER_COUNT_MAX] do
-                        let! games = queries.recentMostPlayedByPlayerCount(playerCount)
+                        let! games = queries.mostPopularNowByPlayerCount(playerCount)
                         
                         do!
                             addToCache
                                 dbContext
-                                (HomeDashboardService.getReportRecentTopGamesByPlayerCountKey(playerCount))
+                                (HomeDashboardService.getReportMostPopularNowByPlayerCountKey(playerCount))
                                 HomeDashboardService.CACHE_VERSION
                                 games
                             

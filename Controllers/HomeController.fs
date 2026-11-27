@@ -34,7 +34,7 @@ type HomeController(dbContext: DbContext, config: AppConfig) =
                     HomeDashboardService.CACHE_VERSION
                     (fun () -> HomeDashboardQuery(dbContext).randomGames())
             
-            let! recentTopGamesByPlayerCount =
+            let! mostPopularNow =
                 task {
                     let mutable result = Map.empty
                     
@@ -42,9 +42,9 @@ type HomeController(dbContext: DbContext, config: AppConfig) =
                         let! games =
                             getOrCreateFromCache
                                 dbContext
-                                (HomeDashboardService.getReportRecentTopGamesByPlayerCountKey(playerCount))
+                                (HomeDashboardService.getReportMostPopularNowByPlayerCountKey(playerCount))
                                 HomeDashboardService.CACHE_VERSION
-                                (fun () -> HomeDashboardQuery(dbContext).recentMostPlayedByPlayerCount(playerCount))
+                                (fun () -> HomeDashboardQuery(dbContext).mostPopularNowByPlayerCount(playerCount))
                         
                         result <- result.Add(playerCount, games.Games)
                         
@@ -61,7 +61,7 @@ type HomeController(dbContext: DbContext, config: AppConfig) =
                             gameCount = gameCount.Count,
                             recentGames = recentGames.Games,
                             randomGames = randomGames.Games,
-                            recentTopByPlayers = recentTopGamesByPlayerCount,
+                            mostPopularNowGames = mostPopularNow,
                             bggToken = config.BggFrontendToken
                         )
                         |> RenderView.AsString.htmlDocument)

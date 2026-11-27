@@ -131,8 +131,7 @@ join Game
             return { Games = randomGames }
         }
         
-    
-    member this.recentMostPlayedByPlayerCount (playerCount: int) =
+    member this.mostPopularNowByPlayerCount (playerCount: int) =
         task {
             use conn = dbContext.GetConnection()
            
@@ -160,7 +159,7 @@ game_max_month AS (
 recent_avg AS (
     SELECT
         game_max_month.GameId,
-        AVG(PlayCount) AS value,
+        AVG(UniquePlayers) AS value,
         COUNT(*) AS month_count
     FROM game_max_month
     JOIN PlayAmountStats

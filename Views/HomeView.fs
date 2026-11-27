@@ -24,12 +24,12 @@ type HomeView =
             gameCount: int64,
             recentGames: Game seq,
             randomGames: Game seq,
-            recentTopByPlayers: Map<int, Game seq>,
+            mostPopularNowGames: Map<int, Game seq>,
             bggToken: string) =
-        let recentTopSection =
+        let popularNowSection =
             seq {
                 let sectioned =
-                    recentTopByPlayers
+                    mostPopularNowGames
                     |> Map.toList
                     |> List.chunkBySize 2
                     
@@ -61,6 +61,11 @@ type HomeView =
               p [] [ str "Search for a board game:" ]
               input [ _type "search"; _id "search" ]
               ul [ _id "results" ] []
+              h2 [] [ str "Games most popular now" ]
+              p [] [ str "These games have had the most unique users playing them over the last three complete \
+                     months of data that we have on record. Due to API limits, many games may be more than a month \
+                     out of date." ]
+              ] @ popularNowSection @ [
               div [ _class "grid" ] [
                   div [] [
                       h2 [] [ str "Recently loaded games" ]
@@ -69,8 +74,6 @@ type HomeView =
                   div [] [
                       h2 [] [ str "Random most played" ]
                       ul [] (renderGameList randomGames)]]
-              h2 [] [ str "Recent most played games" ]
-              ] @ recentTopSection @ [
               h2 [] [ str "Statistics" ]
               p [] [ str $"Games loaded: {gameCount:N0}" ]
               script [ _data "token" bggToken; _src $"{pathBase}/js/index.js" ] [] ])
