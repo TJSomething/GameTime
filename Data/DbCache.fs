@@ -66,3 +66,41 @@ let inline getOrCreateFromCache<'T> (dbContext: DbContext) (key: string) (versio
             return newItem
     }
 
+let inline bulkGetFromCache<'T> (dbContext: DbContext) (keys: string list) (version: int) =
+    task {
+        let conn = dbContext.GetConnection()
+        
+        let! existingItemResult =
+            select {
+                for item in dbContext.CacheItem do
+                where (isIn item.Id keys && item.Version = version)
+            } |> conn.SelectAsync<CacheItem>
+        
+        let decoder = Decode.Auto.generateDecoderCached<'T list> (extra = extraJsonCoders)
+        let joinedValuesJson =
+            seq {
+                yield "["
+                let mutable isFirst = true
+                for row in existingItemResult do
+                    if isFirst then
+                        isFirst <- false
+                    else
+                        yield ","
+                    yield row.Value
+                yield "]"
+            }
+            |> String.concat ""
+        let decodedValues =
+            Decode.fromString decoder joinedValuesJson
+            |> Result.toOption
+
+        match decodedValues with
+        | Some values ->
+            return
+                values
+                |> Seq.zip existingItemResult
+                |> Seq.map (fun (row, decodedValue) -> (row.Id, decodedValue))
+                |> Map.ofSeq
+        | None ->
+            return Map.empty
+    }

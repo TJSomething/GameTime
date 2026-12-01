@@ -4,6 +4,8 @@ open GameTime.Data.DbCache
 open GameTime.Services.Internal
 open GameTime.Views
 open Microsoft.AspNetCore.Http
+open System.Diagnostics
+open System.Threading.Tasks
 
 open Giraffe.ViewEngine
 
@@ -20,36 +22,26 @@ type HomeController(dbContext: DbContext, config: AppConfig) =
                     HomeDashboardService.CACHE_VERSION
                     (fun () -> HomeDashboardQuery(dbContext).gameCount())
             
-            let! recentGames =
-                getOrCreateFromCache
-                    dbContext
-                    HomeDashboardService.REPORT_RECENT_GAMES_KEY
-                    HomeDashboardService.CACHE_VERSION
-                    (fun () -> HomeDashboardQuery(dbContext).recentGames())
-            
-            let! randomGames =
-                getOrCreateFromCache
-                    dbContext
-                    HomeDashboardService.REPORT_RANDOM_GAMES_KEY
-                    HomeDashboardService.CACHE_VERSION
-                    (fun () -> HomeDashboardQuery(dbContext).randomGames())
-            
-            let! mostPopularNow =
-                task {
-                    let mutable result = Map.empty
+            let keys =
+                seq {
+                    yield HomeDashboardService.REPORT_RECENT_GAMES_KEY
+                    yield HomeDashboardService.REPORT_RANDOM_GAMES_KEY
                     
                     for playerCount in [1..HomeDashboardService.PLAYER_COUNT_MAX] do
-                        let! games =
-                            getOrCreateFromCache
-                                dbContext
-                                (HomeDashboardService.getReportMostPopularNowByPlayerCountKey(playerCount))
-                                HomeDashboardService.CACHE_VERSION
-                                (fun () -> HomeDashboardQuery(dbContext).mostPopularNowByPlayerCount(playerCount))
-                        
-                        result <- result.Add(playerCount, games.Games)
-                        
-                    return result
+                        yield (HomeDashboardService.getReportMostPopularNowByPlayerCountKey(playerCount))
                 }
+                |> Seq.toList
+
+            let! results = bulkGetFromCache dbContext keys HomeDashboardService.CACHE_VERSION
+
+            let recentGames = results[HomeDashboardService.REPORT_RECENT_GAMES_KEY]
+            let randomGames = results[HomeDashboardService.REPORT_RANDOM_GAMES_KEY]
+
+            let mutable mostPopularNow = Map.empty
+
+            for playerCount in [1..HomeDashboardService.PLAYER_COUNT_MAX] do
+                let key = HomeDashboardService.getReportMostPopularNowByPlayerCountKey(playerCount)
+                mostPopularNow <- mostPopularNow.Add(playerCount, results[key].Games)
             
             return
                 Results.Content(
