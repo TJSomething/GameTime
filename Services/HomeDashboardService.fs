@@ -59,6 +59,8 @@ type HomeDashboardService(serviceProvider: IServiceProvider, logger: ILogger<Hom
     member private this.TickReports (stoppingToken: CancellationToken) =
         task {
             let delay = TimeSpan.FromSeconds(HomeDashboardService.REFRESH_DURATION_SECONDS |> int64)
+            
+            this.TriggerUpdate()
                
             while (not stoppingToken.IsCancellationRequested) do
                 try

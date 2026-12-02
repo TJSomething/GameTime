@@ -32,7 +32,7 @@ type HomeController(dbContext: DbContext, config: AppConfig, logger: ILogger<Hom
                 }
                 |> Seq.toList
 
-            let! results = bulkGetFromCache logger dbContext keys HomeDashboardService.CACHE_VERSION
+            let! results = bulkGetFromCache dbContext keys HomeDashboardService.CACHE_VERSION
 
             try 
                 let recentGames = results[HomeDashboardService.REPORT_RECENT_GAMES_KEY]

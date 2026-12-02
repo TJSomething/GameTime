@@ -63,7 +63,7 @@ type Migration =
 type CacheItem =
     { Id: string
       Version: int
-      Value: string }
+      Data: byte array }
 
 type Report =
     { Id: Guid

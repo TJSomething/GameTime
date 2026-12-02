@@ -22,7 +22,7 @@ let inline addToCache<'T> (dbContext: DbContext) key version (newItem: 'T)=
         
         let newItemRow = { Id = key
                            Version = version
-                           Value = Convert.ToBase64String(value) }
+                           Data = value }
         
         let! _ =
             insert {
@@ -51,7 +51,7 @@ let inline getOrCreateFromCache<'T> (dbContext: DbContext) (key: string) (versio
             |> Seq.tryHead
             |> Option.bind (fun row ->
                 try
-                    serializer.Deserialize(Convert.FromBase64String(row.Value), typeShape)
+                    serializer.Deserialize(row.Data, typeShape)
                     |> Some
                 with
                 | :? JsonException -> None)
@@ -66,7 +66,7 @@ let inline getOrCreateFromCache<'T> (dbContext: DbContext) (key: string) (versio
             return newItem
     }
 
-let inline bulkGetFromCache<'T> (logger: ILogger) (dbContext: DbContext) (keys: string list) (version: int) =
+let inline bulkGetFromCache<'T> (dbContext: DbContext) (keys: string list) (version: int) =
     task {
         let conn = dbContext.GetConnection()
         
@@ -82,6 +82,6 @@ let inline bulkGetFromCache<'T> (logger: ILogger) (dbContext: DbContext) (keys: 
         
         return
             existingItemResult
-            |> Seq.map (fun row -> (row.Id, serializer.Deserialize(Convert.FromBase64String(row.Value), typeShape)))
+            |> Seq.map (fun row -> (row.Id, serializer.Deserialize(row.Data, typeShape)))
             |> Map.ofSeq
     }
