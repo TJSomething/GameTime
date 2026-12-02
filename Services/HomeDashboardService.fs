@@ -19,7 +19,7 @@ type HomeDashboardService(serviceProvider: IServiceProvider, logger: ILogger<Hom
     static member REPORT_GAME_COUNT_KEY = "dashboard-report:game-count"
     static member REPORT_RECENT_GAMES_KEY = "dashboard-report:recent-games"
     static member REPORT_RANDOM_GAMES_KEY = "dashboard-report:random-games"
-    static member CACHE_VERSION = 1
+    static member CACHE_VERSION = 2
     static member REFRESH_DURATION_SECONDS = 60
     static member PLAYER_COUNT_MAX = 8
         

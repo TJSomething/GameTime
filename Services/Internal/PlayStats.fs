@@ -193,7 +193,7 @@ type PlayTimePercentileTableJob
             return (percentileRows, cacheEntry)
         }
     
-    static member STAT_VERSION = 1
+    static member STAT_VERSION = 2
     static member GetCacheKey (id: int) = $"game-stats-{id}"
     
     member this.InitializeFromDb() =
