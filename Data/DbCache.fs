@@ -70,25 +70,16 @@ let inline bulkGetFromCache<'T> (logger: ILogger) (dbContext: DbContext) (keys: 
     task {
         let conn = dbContext.GetConnection()
         
-        let startTime = Stopwatch.GetTimestamp()
-        logger.LogInformation($"[bulkGetFromCache] start {Stopwatch.GetElapsedTime(startTime)}")
-        
         let! existingItemResult =
             select {
                 for item in dbContext.CacheItem do
                 where (isIn item.Id keys && item.Version = version)
             } |> conn.SelectAsync<CacheItem>
             
-        logger.LogInformation($"[bulkGetFromCache] fetched from DB {Stopwatch.GetElapsedTime(startTime)}")
-        
         let serializer = MessagePackSerializer().WithAssumedDateTimeKind(DateTimeKind.Utc)
         let typeShape = ReflectionTypeShapeProvider.Default.GetTypeShapeOrThrow<'T>()
         PreserveRecordFields<'T>
         
-        logger.LogInformation($"[bulkGetFromCache] built decoder {Stopwatch.GetElapsedTime(startTime)}")
-        
-        logger.LogInformation($"[bulkGetFromCache] decoded cached values {Stopwatch.GetElapsedTime(startTime)}")
-
         return
             existingItemResult
             |> Seq.map (fun row -> (row.Id, serializer.Deserialize(Convert.FromBase64String(row.Value), typeShape)))
