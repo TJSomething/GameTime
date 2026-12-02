@@ -17,6 +17,7 @@ let inline addToCache<'T> (dbContext: DbContext) key version (newItem: 'T)=
     task {
         let serializer = MessagePackSerializer().WithAssumedDateTimeKind(DateTimeKind.Utc)
         let typeShape = ReflectionTypeShapeProvider.Default.GetTypeShapeOrThrow<'T>()
+        PreserveRecordFields<'T>
         let value = serializer.Serialize(&newItem, typeShape)
         
         let newItemRow = { Id = key
@@ -43,6 +44,7 @@ let inline getOrCreateFromCache<'T> (dbContext: DbContext) (key: string) (versio
             
         let serializer = MessagePackSerializer().WithAssumedDateTimeKind(DateTimeKind.Utc)
         let typeShape = ReflectionTypeShapeProvider.Default.GetTypeShapeOrThrow<'T>()
+        PreserveRecordFields<'T>
         
         let foundItem =
             existingItemResult
@@ -81,6 +83,7 @@ let inline bulkGetFromCache<'T> (logger: ILogger) (dbContext: DbContext) (keys: 
         
         let serializer = MessagePackSerializer().WithAssumedDateTimeKind(DateTimeKind.Utc)
         let typeShape = ReflectionTypeShapeProvider.Default.GetTypeShapeOrThrow<'T>()
+        PreserveRecordFields<'T>
         
         logger.LogInformation($"[bulkGetFromCache] built decoder {Stopwatch.GetElapsedTime(startTime)}")
         

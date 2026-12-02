@@ -158,6 +158,7 @@ type PlayCountByPlayerCount =
     { Count: int64
       PlayerCount: int64 }
 
+[<CLIMutable>]
 type CachedGamePlayTimeStats =
     { ModifiedAt: DateTime
       PercentileTable: string seq seq
