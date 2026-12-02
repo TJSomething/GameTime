@@ -5,7 +5,6 @@ namespace GameTime
 open System
 open System.Threading.Tasks
 open GameTime.Data
-open GameTime.Data.Migrations
 open GameTime.Middleware
 open GameTime.Services.Identity
 open Microsoft.AspNetCore.Builder
@@ -20,6 +19,7 @@ open Microsoft.Extensions.Primitives
 
 open GameTime.Controllers
 open GameTime.Services
+open Prometheus
 
 module Program =
     let exitCode = 0
@@ -43,6 +43,9 @@ module Program =
         let PathBase =
             Option.ofObj(configurationRoot.GetValue<string>("PathBase"))
             |> Option.defaultValue ""
+        
+        builder.Services.AddMetricServer(fun options ->
+            options.Port <- configurationRoot.GetValue<uint16>("PrometheusMetricPort", 9090us))
 
         builder.Services.AddSingleton<AppConfig>(fun _ ->
             let BggFrontendToken = configurationRoot.GetValue<string>("BggFrontendToken")
@@ -101,6 +104,8 @@ module Program =
         builder.Services.AddSingleton<ReportManager>()
         builder.Services.AddSingleton<ReportProcessor>()
         builder.Services.AddHostedService<ReportProcessor>(_.GetRequiredService<ReportProcessor>())
+        builder.Services.AddSingleton<AppMetricsService>()
+        builder.Services.AddHostedService<AppMetricsService>(_.GetRequiredService<AppMetricsService>())
         builder.Services.AddScoped<HomeController>()
         builder.Services.AddScoped<GameController>()
         builder.Services.AddScoped<LoginController>()
@@ -112,6 +117,8 @@ module Program =
             app.UseHsts() |> ignore
         
         app.UseHttpsRedirection()
+        
+        app.UseHttpMetrics()
 
         app.UseStaticFiles()
         

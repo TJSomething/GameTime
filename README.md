@@ -83,3 +83,4 @@ Application-specific settings are set with settings.json or with the `GAMETIME_`
 - `CacheSizeBytes`: the size of the cache in bytes, used primarily for authentication
 - `BggFrontendToken`: the token for the frontend to call BGG
 - `BggBackendToken`: the token for the backend to call BGG
+- `PrometheusMetricPort`: the port where Prometheus metrics are advertised. Defaults to 9090
