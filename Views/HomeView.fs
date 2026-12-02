@@ -43,7 +43,7 @@ type HomeView =
                                 else
                                     $"{count} players"
                             
-                            let list = games |> Seq.take 10
+                            let list = games |> Seq.truncate 10
                                 
                             div [] [
                                 h3 [] [ str playerHeader ]
