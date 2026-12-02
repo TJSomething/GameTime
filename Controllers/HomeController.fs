@@ -4,15 +4,14 @@ open GameTime.Data.DbCache
 open GameTime.Services.Internal
 open GameTime.Views
 open Microsoft.AspNetCore.Http
-open System.Diagnostics
-open System.Threading.Tasks
 
 open Giraffe.ViewEngine
 
 open GameTime.Data
 open GameTime.Services
+open Microsoft.Extensions.Logging
 
-type HomeController(dbContext: DbContext, config: AppConfig) =
+type HomeController(dbContext: DbContext, config: AppConfig, logger: ILogger<HomeController>) =
     member this.Index() =
         task {
             let! gameCount =
@@ -32,7 +31,7 @@ type HomeController(dbContext: DbContext, config: AppConfig) =
                 }
                 |> Seq.toList
 
-            let! results = bulkGetFromCache dbContext keys HomeDashboardService.CACHE_VERSION
+            let! results = bulkGetFromCache logger dbContext keys HomeDashboardService.CACHE_VERSION
 
             let recentGames = results[HomeDashboardService.REPORT_RECENT_GAMES_KEY]
             let randomGames = results[HomeDashboardService.REPORT_RANDOM_GAMES_KEY]
