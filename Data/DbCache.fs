@@ -1,64 +1,75 @@
 module GameTime.Data.DbCache
 
 open System
-open System.Diagnostics
 open System.Threading.Tasks
-open System.Text.Json
-open Microsoft.Extensions.Logging
+open FSharpAux
+open Microsoft.Data.Sqlite
 open Nerdbank.MessagePack
 open PolyType
 open PolyType.ReflectionProvider
 
-open Dapper.FSharp.SQLite
-
 open GameTime.Data.Entities
+
+let appMessagePackSerializer = MessagePackSerializer().WithAssumedDateTimeKind(DateTimeKind.Utc)
         
 let inline addToCache<'T> (dbContext: DbContext) key version (newItem: 'T)=
     task {
-        let serializer = MessagePackSerializer().WithAssumedDateTimeKind(DateTimeKind.Utc)
         let typeShape = ReflectionTypeShapeProvider.Default.GetTypeShapeOrThrow<'T>()
         PreserveRecordFields<'T>
-        let value = serializer.Serialize(&newItem, typeShape)
+        let value = appMessagePackSerializer.Serialize(&newItem, typeShape)
         
-        let newItemRow = { Id = key
-                           Version = version
-                           Data = value }
+        let conn = dbContext.GetConnection()
         
-        let! _ =
-            insert {
-                into dbContext.CacheItem
-                value newItemRow
-            } |> dbContext.GetConnection().InsertOrReplaceAsync
-        ()
+        let command = conn.CreateCommand()
+        command.CommandText <-
+            """
+                insert or replace into CacheItem
+                (Id, Version, Data)
+                values ($id, $version, zeroblob($length));
+
+                select last_insert_rowid();
+            """
+        
+        command.Parameters.AddWithValue("$id", key) |> ignore
+        command.Parameters.AddWithValue("$version", version) |> ignore
+        command.Parameters.AddWithValue("$length", value.Length) |> ignore
+        
+        let! rowidBox = command.ExecuteScalarAsync()
+        let rowid = rowidBox |> Convert.ToInt64
+        
+        use writeStream = new SqliteBlob(conn, "CacheItem", "Data", rowid)
+        do! writeStream.WriteAsync(value)
     }
 
 let inline getOrCreateFromCache<'T> (dbContext: DbContext) (key: string) (version: int) (value: unit -> Task<'T>) =
     task {
-        let conn = dbContext.GetConnection()
+        use conn = dbContext.GetConnection()
         
-        let! existingItemResult =
-            select {
-                for item in dbContext.CacheItem do
-                where (item.Id = key && item.Version = version)
-            } |> conn.SelectAsync<CacheItem>
-            
-        let serializer = MessagePackSerializer().WithAssumedDateTimeKind(DateTimeKind.Utc)
+        let command = conn.CreateCommand()
+        command.CommandText <-
+            """
+                select Id, Version, Data
+                from CacheItem
+                where Id = $id and Version = $version
+            """
+        
+        command.Parameters.AddWithValue("$id", key) |> ignore
+        command.Parameters.AddWithValue("$version", version) |> ignore
+        
+        use! reader = command.ExecuteReaderAsync()
+        
         let typeShape = ReflectionTypeShapeProvider.Default.GetTypeShapeOrThrow<'T>()
         PreserveRecordFields<'T>
         
-        let foundItem =
-            existingItemResult
-            |> Seq.tryHead
-            |> Option.bind (fun row ->
-                try
-                    serializer.Deserialize(row.Data, typeShape)
-                    |> Some
-                with
-                | :? JsonException -> None)
-            
-        match foundItem with
-        | Some item ->
-            return item
+        let mutable item = None
+        
+        while reader.Read() do
+            use readStream = reader.GetStream(2)
+            item <- appMessagePackSerializer.Deserialize<'T>(readStream, typeShape) |> Some
+        
+        match item with
+        | Some i ->
+            return i
         | None ->
             let! newItem = value()
             do! addToCache dbContext key version newItem
@@ -68,20 +79,38 @@ let inline getOrCreateFromCache<'T> (dbContext: DbContext) (key: string) (versio
 
 let inline bulkGetFromCache<'T> (dbContext: DbContext) (keys: string list) (version: int) =
     task {
-        let conn = dbContext.GetConnection()
+        use conn = dbContext.GetConnection()
         
-        let! existingItemResult =
-            select {
-                for item in dbContext.CacheItem do
-                where (isIn item.Id keys && item.Version = version)
-            } |> conn.SelectAsync<CacheItem>
-            
-        let serializer = MessagePackSerializer().WithAssumedDateTimeKind(DateTimeKind.Utc)
+        let command = conn.CreateCommand()
+        
+        let idParams =
+            keys
+            |> List.mapi (fun i _ -> $"$id{i}")
+            |> fun s -> String.Join(",", s)
+        
+        command.CommandText <-
+            $"""
+                select Id, Version, Data
+                from CacheItem
+                where Id in ({idParams}) and Version = $version
+            """
+        
+        for i, key in List.indexed keys do
+            command.Parameters.AddWithValue($"$id{i}", key) |> ignore
+        command.Parameters.AddWithValue("$version", version) |> ignore
+        
         let typeShape = ReflectionTypeShapeProvider.Default.GetTypeShapeOrThrow<'T>()
         PreserveRecordFields<'T>
         
-        return
-            existingItemResult
-            |> Seq.map (fun row -> (row.Id, serializer.Deserialize(row.Data, typeShape)))
-            |> Map.ofSeq
+        use! reader = command.ExecuteReaderAsync()
+        
+        let mutable items = Map.empty
+        
+        while reader.Read() do
+            let id = reader.GetString(0)
+            use readStream = reader.GetStream(2)
+            let item = appMessagePackSerializer.Deserialize<'T>(readStream, typeShape)
+            items <- items.Add(id, item)
+            
+        return items
     }
