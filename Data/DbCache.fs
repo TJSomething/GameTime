@@ -95,8 +95,10 @@ let inline bulkGetFromCache<'T> (dbContext: DbContext) (keys: string list) (vers
                 where Id in ({idParams}) and Version = $version
             """
         
-        for i, key in List.indexed keys do
-            command.Parameters.AddWithValue($"$id{i}", key) |> ignore
+        keys
+        |> List.iteri (fun i key ->
+            command.Parameters.AddWithValue($"$id{i}", key) |> ignore)
+                       
         command.Parameters.AddWithValue("$version", version) |> ignore
         
         let typeShape = ReflectionTypeShapeProvider.Default.GetTypeShapeOrThrow<'T>()
