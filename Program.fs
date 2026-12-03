@@ -125,11 +125,16 @@ module Program =
         app.UseAntiforgery()
         
         app.MapGet("/", Func<HomeController, Task<IResult>>(_.Index()))
+        
+        app.MapMethods("/", ["HEAD"], Func<IResult>(fun () -> Results.Ok()))
 
         app.MapGet(
             "/game/{id}",
             Func<int, GameController, HttpContext, Task<IResult>>(fun id controller context ->
                 controller.Listing(id = id)))
+        
+        app.MapMethods("/game/{id}", ["HEAD"], Func<int, GameController, Task<IResult>>(fun id controller ->
+            controller.ListingHead(id = id)))
         
         app.MapPost("/game/{id}/refresh", Func<int, GameFetcherService, AppConfig, HttpContext, IResult>(fun id fetcher config context ->
             fetcher.EnqueueFetch(id)
@@ -137,6 +142,7 @@ module Program =
             Results.StatusCode(303)))
         
         app.MapGet("/login", AsDelegate(fun (c: LoginController) -> c.Form))
+        app.MapMethods("/login", ["HEAD"], Func<IResult>(fun () -> Results.Ok()))
        
         app.MapGet("/report", AsDelegate(fun (c: ReportController) -> c.ReportForm))
             .RequireAuthorization()

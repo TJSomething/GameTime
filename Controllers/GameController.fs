@@ -239,3 +239,39 @@ type GameController(dbContext: DbContext, gameFetcher: GameFetcherService, confi
                     content = Giraffe.ViewEngine.RenderView.AsString.htmlDocument view
                 )
         }
+
+    member this.ListingHead(id: int) =
+        task {
+            use conn = dbContext.GetConnection()
+
+            let! gameResult =
+                select {
+                    for g in dbContext.Game do
+                        where (g.Id = id)
+                }
+                |> conn.SelectAsync<Game>
+            
+            let gameOpt = gameResult |> Seq.tryHead
+            let gameOrder = gameFetcher.GetJobOrder(id)
+            
+            match gameOpt, gameOrder with
+            | None, _ ->
+                // Game not fetched yet
+                gameFetcher.EnqueueFetch(id)
+                return Results.Accepted()
+            | Some game, None ->
+                match game.Title, game.UpdateFinishedAt with
+                | Some _, Some _ ->
+                    // Game ready
+                    return Results.Ok()
+                | None, Some _ ->
+                    // Game fetched but invalid
+                    return Results.NotFound()
+                | _, None ->
+                    // Game started but not running anymore, probably failed
+                    gameFetcher.EnqueueFetch(id)
+                    return Results.Accepted()
+            | _, Some _ ->
+                // The job is in progress
+                return Results.Accepted()
+        }
