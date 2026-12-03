@@ -1,6 +1,7 @@
 namespace GameTime.Services
 
 open System
+open System.Threading
 open System.Threading.Tasks
 open Microsoft.Extensions.Hosting
 open Microsoft.Extensions.Logging
@@ -15,18 +16,18 @@ type AppMetricsService(logger: ILogger<AppMetricsService>) =
     
     let PeakSQLiteMemory =
         Metrics.CreateGauge("sqlite_peak_memory", "maximum amount of memory used by SQLite in bytes")
-    
-    override this.ExecuteAsync(stoppingToken) =
+        
+    override this.ExecuteAsync(cancel: CancellationToken) =
         task {
-            while (not stoppingToken.IsCancellationRequested) do
-                try
-                    let currentBytes = raw.sqlite3_memory_used() |> float;
-                    let peakBytes = raw.sqlite3_memory_highwater(resetFlag = 0) |> float;
+            Metrics.DefaultRegistry.AddBeforeCollectCallback(Func<CancellationToken, Task>(fun cancel ->
+                task {
+                    try
+                        let currentBytes = raw.sqlite3_memory_used() |> float;
+                        let peakBytes = raw.sqlite3_memory_highwater(resetFlag = 0) |> float;
 
-                    CurrentSQLiteMemory.Set(currentBytes)
-                    PeakSQLiteMemory.Set(peakBytes)
-                    
-                    do! Task.Delay(10000)
-                with ex ->
-                    logger.LogError(ex, "Error in AppMetricsService")
+                        CurrentSQLiteMemory.Set(currentBytes)
+                        PeakSQLiteMemory.Set(peakBytes)
+                    with ex ->
+                        logger.LogError(ex, "Error in AppMetrics")
+                }))
         }

@@ -2,7 +2,6 @@ module GameTime.Data.DbCache
 
 open System
 open System.Threading.Tasks
-open FSharpAux
 open Microsoft.Data.Sqlite
 open Nerdbank.MessagePack
 open PolyType
