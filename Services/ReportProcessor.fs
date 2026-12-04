@@ -61,8 +61,8 @@ type ReportProcessor(logger: ILogger<ReportProcessor>, serviceProvider: IService
     
     let runJob (dbContext: DbContext) (query: string) (cancellationToken: CancellationToken) =
         task {
-            let connection = dbContext.GetConnection()
-            let command = connection.CreateCommand()
+            use connection = dbContext.GetConnection()
+            use command = connection.CreateCommand()
             command.CommandText <- query
                 
             let rows = MutList<MutList<string>>()

@@ -19,7 +19,7 @@ let inline addToCache<'T> (dbContext: DbContext) key version (newItem: 'T)=
         
         let conn = dbContext.GetConnection()
         
-        let command = conn.CreateCommand()
+        use command = conn.CreateCommand()
         command.CommandText <-
             """
                 insert or replace into CacheItem
@@ -44,7 +44,7 @@ let inline getOrCreateFromCache<'T> (dbContext: DbContext) (key: string) (versio
     task {
         use conn = dbContext.GetConnection()
         
-        let command = conn.CreateCommand()
+        use command = conn.CreateCommand()
         command.CommandText <-
             """
                 select Id, Version, Data
@@ -80,7 +80,7 @@ let inline bulkGetFromCache<'T> (dbContext: DbContext) (keys: string list) (vers
     task {
         use conn = dbContext.GetConnection()
         
-        let command = conn.CreateCommand()
+        use command = conn.CreateCommand()
         
         let idParams =
             keys
