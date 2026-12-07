@@ -9,13 +9,22 @@ open GameTime.Services.Identity
 open Microsoft.Data.Sqlite
 open Microsoft.Extensions.Configuration
 
-type DbContext() =
-    let conf =
-        ConfigurationBuilder()
-            .AddJsonFile("settings.json", optional = true)
-            .AddEnvironmentVariables("GAMETIME_")
-            .Build()
+module private DbConfig =
+    // Read once instead of rebuilding configuration for every DbContext (one per request)
+    let connectionString =
+        lazy (
+            let conf =
+                ConfigurationBuilder()
+                    .AddJsonFile("settings.json", optional = true)
+                    .AddEnvironmentVariables("GAMETIME_")
+                    .Build()
+            let connStr = conf["sqliteConnectionString"]
+            match box conf with
+            | :? IDisposable as d -> d.Dispose()
+            | _ -> ()
+            connStr)
 
+type DbContext() =
     let mutable connection: SqliteConnection option = None
     
     member this.Game = table<Game>
@@ -34,9 +43,10 @@ type DbContext() =
     member this.GetConnection() =
         match connection with
         | Some conn when conn.State = ConnectionState.Open -> conn
-        | _ ->
-            let connStr = conf["sqliteConnectionString"]
-            let newConn = new SqliteConnection(connStr)
+        | old ->
+            // Dispose a closed/broken connection before replacing it so its native handle isn't left to the finalizer
+            old |> Option.iter _.Dispose()
+            let newConn = new SqliteConnection(DbConfig.connectionString.Value)
             newConn.Open()
             newConn.Execute("PRAGMA journal_mode = WAL;") |> ignore
             connection <- Some newConn
@@ -44,8 +54,5 @@ type DbContext() =
 
     interface IDisposable with
         member this.Dispose() =
-            match connection with
-            | Some conn when conn.State = ConnectionState.Open ->
-                conn.Close()
-                conn.Dispose()
-            | _ -> ()
+            connection |> Option.iter _.Dispose()
+            connection <- None

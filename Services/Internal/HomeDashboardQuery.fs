@@ -15,7 +15,7 @@ type GameCountReport = { Count: int64 }
 type HomeDashboardQuery(dbContext: DbContext) =
     member this.gameCount () =
         task {
-            use conn = dbContext.GetConnection()
+            let conn = dbContext.GetConnection()
 
             let! gameCountResult =
                 select {
@@ -35,7 +35,7 @@ type HomeDashboardQuery(dbContext: DbContext) =
 
     member this.recentGames () =
         task {
-            use conn = dbContext.GetConnection()
+            let conn = dbContext.GetConnection()
            
             let! games =
                 select {
@@ -52,7 +52,7 @@ type HomeDashboardQuery(dbContext: DbContext) =
     
     member this.randomGames () =
         task {
-            use conn = dbContext.GetConnection()
+            let conn = dbContext.GetConnection()
            
             // language=sql
             let! randomGames =
@@ -135,7 +135,7 @@ join Game
         
     member this.mostPopularNowByPlayerCount (playerCount: int) =
         task {
-            use conn = dbContext.GetConnection()
+            let conn = dbContext.GetConnection()
            
             // language=sql
             let! topGames =

@@ -43,7 +43,7 @@ type XmlFetcher(logger: ILogger, config: AppConfig) =
                     if (safeRequestWait.TotalMilliseconds > 0.0) then
                         do! Task.Delay(safeRequestWait) // Throttle the request with a delay
 
-                    let! response = client.GetAsync(url)
+                    use! response = client.GetAsync(url)
 
                     match response.StatusCode with
                     | System.Net.HttpStatusCode.OK ->

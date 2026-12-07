@@ -61,7 +61,7 @@ type ReportProcessor(logger: ILogger<ReportProcessor>, serviceProvider: IService
     
     let runJob (dbContext: DbContext) (query: string) (cancellationToken: CancellationToken) =
         task {
-            use connection = dbContext.GetConnection()
+            let connection = dbContext.GetConnection()
             use command = connection.CreateCommand()
             command.CommandText <- query
                 
@@ -77,13 +77,20 @@ type ReportProcessor(logger: ILogger<ReportProcessor>, serviceProvider: IService
                      header.Add(reader.GetName(i))
                 rows.Add(header)
                         
-                while hasResult do
+                let mutable rowCount = 0
+
+                while hasResult && rowCount < ReportProcessor.MAX_RESULT_ROWS do
                     let row = Array.create<obj> reader.FieldCount null
                     reader.GetValues(row) |> ignore
                     
                     rows.Add(MutList(row |> Seq.ofArray |> Seq.map _.ToString()))
+                    rowCount <- rowCount + 1
                     
                     hasResult <- reader.Read()
+
+                // Don't hold arbitrarily large result sets in memory
+                if hasResult then
+                    rows.Add(MutList([$"Truncated at {ReportProcessor.MAX_RESULT_ROWS} rows"]))
             with
             | :? SqliteException as e ->
                 rows.Add(MutList(["SQLite Error"]))
@@ -96,24 +103,22 @@ type ReportProcessor(logger: ILogger<ReportProcessor>, serviceProvider: IService
             return rows.AsEnumerable() |> Seq.map _.AsEnumerable()
         }
     
+    static member MAX_RESULT_ROWS = 10_000
+
     override this.ExecuteAsync(cancellationToken: CancellationToken) =
         task {
             let mutable lastJob = None
             
             while (not cancellationToken.IsCancellationRequested) do
-                use scope = serviceProvider.CreateAsyncScope()
-                use dbContext = scope.ServiceProvider.GetRequiredService<DbContext>()
-
                 try
-                    let! hasJob = reportManager.WaitToReadJob(cancellationToken)
+                    // Consume the signal; this blocks until a report is queued
+                    let! _ = reportManager.ReadJob(cancellationToken)
+
+                    use scope = serviceProvider.CreateAsyncScope()
+                    use dbContext = scope.ServiceProvider.GetRequiredService<DbContext>()
+                    let conn = dbContext.GetConnection()
                     
-                    use conn = dbContext.GetConnection()
-                            
-                    let! jobOpt =
-                        if hasJob then
-                            lockJob dbContext
-                        else
-                            Task.FromResult(None)
+                    let! jobOpt = lockJob dbContext
                     
                     lastJob <- jobOpt
                         
@@ -155,12 +160,35 @@ type ReportProcessor(logger: ILogger<ReportProcessor>, serviceProvider: IService
                         ()
                     
                     lastJob <- None
-                with ex ->
+                with
+                | :? OperationCanceledException when cancellationToken.IsCancellationRequested -> ()
+                | ex ->
                     let currentTaskDescription =
                         lastJob
                         |> Option.map (fun j -> $"handling report {j.Id.ToString()}")
                         |> Option.defaultValue "with ReportProcessor without report in context"
                         
                     logger.LogError(ex, $"Error {currentTaskDescription}")
+
+                    match lastJob with
+                    | Some job ->
+                        // Mark the report failed and release waiters so the subscription doesn't leak
+                        try
+                            use scope = serviceProvider.CreateAsyncScope()
+                            use dbContext = scope.ServiceProvider.GetRequiredService<DbContext>()
+                            let! _ =
+                                update {
+                                    for r in dbContext.Report do
+                                        setColumn r.UpdatedAt DateTime.UtcNow
+                                        setColumn r.Status "error"
+                                        where (r.Id = job.Id)
+                                } |> dbContext.GetConnection().UpdateAsync
+                            ()
+                        with ex2 ->
+                            logger.LogError(ex2, $"Error marking report {job.Id} as failed")
+
+                        reportManager.FulfillSubscription(job.Id) |> ignore
+                        lastJob <- None
+                    | None -> ()
         }
         

@@ -150,7 +150,7 @@ type GameIdleProcessor
             let mutable tries = 0
             
             while (result |> Seq.isEmpty) && (tries < 10) && (not stoppingToken.IsCancellationRequested) do
-                use conn = dbContext.GetConnection()
+                let conn = dbContext.GetConnection()
                 
                 // Fetch a random play from the DB
                 // language=sql
@@ -264,8 +264,6 @@ join Play
     // - The least recently updated game
     member this.Start(stoppingToken: CancellationToken) =
         task {
-            use scope = serviceProvider.CreateAsyncScope()
-            
             while (not stoppingToken.IsCancellationRequested) do
                 let! nextGameId =
                     task {
@@ -281,6 +279,8 @@ join Play
                             }
                         
                         if getActiveJobCount() = 0 then
+                            // Fresh scope per check so nothing resolved here outlives it
+                            use scope = serviceProvider.CreateAsyncScope()
                             use dbContext = scope.ServiceProvider.GetRequiredService<DbContext>()
                             
                             let! unfinishedGames =

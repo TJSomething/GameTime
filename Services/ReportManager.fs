@@ -1,7 +1,7 @@
 namespace GameTime.Services
 
 open System
-open System.Collections.Generic
+open System.Collections.Concurrent
 open System.Threading
 open System.Threading.Channels
 open System.Threading.Tasks
@@ -10,17 +10,20 @@ open GameTime.Data
 open GameTime.Data.Entities
 
 type ReportManager() =
+    // Each item is only a wake-up signal: the processor picks the oldest "new" row itself.
     let jobQueue: Guid Channel = Channel.CreateUnbounded()
-    let subscriptions = Dictionary<Guid, TaskCompletionSource>()
+    let subscriptions = ConcurrentDictionary<Guid, TaskCompletionSource>()
     
-    member this.WaitToReadJob (token: CancellationToken) =
-        jobQueue.Reader.WaitToReadAsync(token)
+    /// <summary>
+    /// waits for a report job signal and consumes it
+    /// </summary>
+    member this.ReadJob (token: CancellationToken) =
+        jobQueue.Reader.ReadAsync(token)
         
     member this.FulfillSubscription (id: Guid) =
-        match subscriptions.TryGetValue(id) with
+        match subscriptions.TryRemove(id) with
         | true, taskSource ->
-            taskSource.SetResult()
-            subscriptions.Remove(id) |> ignore
+            taskSource.TrySetResult() |> ignore
             true
         | false, _ ->
             false
@@ -29,7 +32,7 @@ type ReportManager() =
         task {
             let now = DateTime.UtcNow
             
-            let _ =
+            let! _ =
                 insert {
                     into dbContext.Report
                     value {
@@ -41,10 +44,11 @@ type ReportManager() =
                         Result = None }
                 } |> dbContext.GetConnection().InsertAsync
             
-            let _ = jobQueue.Writer.TryWrite(id)
+            // Register before signalling so the processor can't finish before the subscription exists
+            subscriptions.TryAdd(id, TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously))
+            |> ignore
             
-            let subscriptionSource = TaskCompletionSource()
-            let _ = subscriptions.Add(id, subscriptionSource)
+            jobQueue.Writer.TryWrite(id) |> ignore
             
             return ()
         }
@@ -58,7 +62,7 @@ type ReportManager() =
     
     member this.GetReport(dbContext: DbContext, id: Guid) =
         task {
-            use conn = dbContext.GetConnection()
+            let conn = dbContext.GetConnection()
             
             let! result =
                 select {

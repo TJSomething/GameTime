@@ -42,7 +42,7 @@ let inline addToCache<'T> (dbContext: DbContext) key version (newItem: 'T)=
 
 let inline getOrCreateFromCache<'T> (dbContext: DbContext) (key: string) (version: int) (value: unit -> Task<'T>) =
     task {
-        use conn = dbContext.GetConnection()
+        let conn = dbContext.GetConnection()
         
         use command = conn.CreateCommand()
         command.CommandText <-
@@ -78,7 +78,7 @@ let inline getOrCreateFromCache<'T> (dbContext: DbContext) (key: string) (versio
 
 let inline bulkGetFromCache<'T> (dbContext: DbContext) (keys: string list) (version: int) =
     task {
-        use conn = dbContext.GetConnection()
+        let conn = dbContext.GetConnection()
         
         use command = conn.CreateCommand()
         

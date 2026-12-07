@@ -90,7 +90,7 @@ type GameController(dbContext: DbContext, gameFetcher: GameFetcherService, confi
 
     member this.Listing(id: int) =
         task {
-            use conn = dbContext.GetConnection()
+            let conn = dbContext.GetConnection()
 
             let! gameResult =
                 select {
@@ -242,7 +242,7 @@ type GameController(dbContext: DbContext, gameFetcher: GameFetcherService, confi
 
     member this.ListingHead(id: int) =
         task {
-            use conn = dbContext.GetConnection()
+            let conn = dbContext.GetConnection()
 
             let! gameResult =
                 select {

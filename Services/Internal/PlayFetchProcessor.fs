@@ -248,12 +248,13 @@ type PlayFetchProcessor(
         
     member this.Start (stoppingToken: CancellationToken) =
         task {
-            use scope = serviceProvider.CreateAsyncScope()
             while (not stoppingToken.IsCancellationRequested) do
                 try
-                    use dbContext = scope.ServiceProvider.GetRequiredService<DbContext>()
-                    
                     let! id = playJobChannel.ReadAsync(stoppingToken)
+
+                    // Fresh scope per job so nothing resolved here outlives the job
+                    use scope = serviceProvider.CreateAsyncScope()
+                    use dbContext = scope.ServiceProvider.GetRequiredService<DbContext>()
                     
                     let mutable page = 0
                     let mutable status = FetchNextPage 0L

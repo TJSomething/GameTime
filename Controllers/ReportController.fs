@@ -2,6 +2,7 @@ namespace GameTime.Controllers
 
 open System
 open System.Text.Json
+open System.Threading
 open System.Threading.Tasks
 open GameTime.Data
 open GameTime.Data.Entities
@@ -75,11 +76,12 @@ type ReportController(
             
             // result1 is None when the report is still loading.
             // Wait a bit to see if it wraps up before we time out.
-            let! _ =
-                if result1.IsNone then
-                    Task.WhenAny(reportManager.SubscribeToReport(id), Task.Delay(10000))
-                else
-                    Task.FromResult(Task.CompletedTask)
+            if result1.IsNone then
+                // Cancel the timeout once we're done waiting so its timer doesn't linger
+                use timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted)
+                let timeout = Task.Delay(10000, timeoutCts.Token)
+                let! _ = Task.WhenAny(reportManager.SubscribeToReport(id), timeout)
+                timeoutCts.Cancel()
             
             let! report2 = reportManager.GetReport(dbContext, id)
             
