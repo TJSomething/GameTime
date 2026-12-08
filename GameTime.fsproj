@@ -46,6 +46,7 @@
         <Compile Include="Services\Internal\GameInitializationProcessor.fs" />
         <Compile Include="Services\Internal\GameIdleProcessor.fs" />
         <Compile Include="Services\Internal\HomeDashboardQuery.fs" />
+        <Compile Include="Services\Internal\GameFinderQuery.fs" />
         <Compile Include="Services\HomeDashboardService.fs" />
         <Compile Include="Services\GameFetcherService.fs" />
         <Compile Include="Services\Identity\AppUserStore.fs" />
@@ -59,10 +60,12 @@
         <Compile Include="Views\LoginView.fs" />
         <Compile Include="Views\ListingView.fs" />
         <Compile Include="Views\ReportView.fs" />
+        <Compile Include="Views\FinderView.fs" />
         <Compile Include="Controllers\GameController.fs" />
         <Compile Include="Controllers\HomeController.fs" />
         <Compile Include="Controllers\LoginController.fs" />
         <Compile Include="Controllers\ReportController.fs" />
+        <Compile Include="Controllers\FinderController.fs" />
         <Compile Include="Middleware\AntiforgeryFilterFactory.fs" />
         <Compile Include="Program.fs" />
     </ItemGroup>

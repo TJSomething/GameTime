@@ -110,6 +110,7 @@ module Program =
         builder.Services.AddScoped<GameController>()
         builder.Services.AddScoped<LoginController>()
         builder.Services.AddScoped<ReportController>()
+        builder.Services.AddScoped<FinderController>()
         
         let app = builder.Build()
 
@@ -141,6 +142,14 @@ module Program =
             context.Response.Headers.Location = StringValues($"{config.PathBase}/game/{id}")
             Results.StatusCode(303)))
         
+        app.MapGet("/find", Func<FinderController, HttpContext, Task<IResult>>(fun controller context ->
+            controller.Page(context)))
+
+        app.MapMethods("/find", ["HEAD"], Func<IResult>(fun () -> Results.Ok()))
+
+        app.MapGet("/find/results", Func<FinderController, HttpContext, Task<IResult>>(fun controller context ->
+            controller.Results(context)))
+
         app.MapGet("/login", AsDelegate(fun (c: LoginController) -> c.Form))
         app.MapMethods("/login", ["HEAD"], Func<IResult>(fun () -> Results.Ok()))
        
