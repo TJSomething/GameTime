@@ -8,11 +8,18 @@ type FinderSpeed =
       Label: string
       Percentile: int }
 
+type FinderSortOption =
+    { Key: string
+      Label: string
+      Description: string
+      Sort: GameFinderSort }
+
 type FinderForm =
     { Players: int
       Speed: FinderSpeed
       MinTime: int
-      MaxTime: int }
+      MaxTime: int
+      Sort: FinderSortOption }
 
 type FinderView =
     static member Speeds =
@@ -21,6 +28,12 @@ type FinderView =
           { Key = "typical"; Label = "Typical"; Percentile = 50 }
           { Key = "slow"; Label = "Slow"; Percentile = 75 }
           { Key = "veryslow"; Label = "Very slow"; Percentile = 90 } ]
+
+    static member SortOptions =
+        [ { Key = "popular"; Label = "Most played"; Description = "most played at this count"; Sort = Popular }
+          { Key = "rating"; Label = "Highest rated"; Description = "highest rated"; Sort = Rating }
+          { Key = "fit"; Label = "Best at this count"; Description = "best suited to this count"; Sort = Fit }
+          { Key = "shortest"; Label = "Shortest"; Description = "shortest"; Sort = Shortest } ]
 
     static member RenderResults(pathBase: string, query: FinderForm, results: GameFinderResult list) =
         let playersText = if query.Players = 1 then "1 player" else $"{query.Players} players"
@@ -39,7 +52,7 @@ type FinderView =
 
             div [] [
                 p [] [ str $"{List.length results} games for {playersText} in {query.MinTime}–{query.MaxTime} minutes \
-                            at a {query.Speed.Label.ToLowerInvariant()} pace, best rated first." ]
+                            at a {query.Speed.Label.ToLowerInvariant()} pace, {query.Sort.Description} first." ]
                 figure [ _class "overflow-auto" ] [
                     table [ _class "striped" ] [
                         thead [] [
@@ -49,6 +62,7 @@ type FinderView =
                                 th [ _title $"Best / Recommended / Not recommended votes for {playersText}" ] [ str "Votes" ]
                                 th [] [ str "Weight" ]
                                 th [] [ str "Rating" ]
+                                th [ _title $"Distinct BGG users who logged a play with {playersText}" ] [ str "Players" ]
                                 th [ _title $"Logged plays with {playersText}" ] [ str "Plays" ]
                             ]
                         ]
@@ -66,6 +80,7 @@ type FinderView =
                                     td [] [ str (votes r) ]
                                     td [] [ str (optFloat "0.00" r.AverageWeight) ]
                                     td [] [ str (optFloat "0.0" r.BayesAverageRating) ]
+                                    td [] [ str $"{r.UniquePlayers:N0}" ]
                                     td [] [ str $"{r.PlayCount:N0}" ]
                                 ]
                         ]
@@ -104,6 +119,13 @@ type FinderView =
                       ]
                       numberInput "min" "Min minutes" query.MinTime [ _min "0"; _max "1440"; _step "5" ]
                       numberInput "max" "Max minutes" query.MaxTime [ _min "0"; _max "1440"; _step "5" ]
+                      label [] [
+                          str "Sort by"
+                          select [ _name "sort" ] [
+                              for o in FinderView.SortOptions do
+                                  option [ _value o.Key; if o.Key = query.Sort.Key then _selected ] [ str o.Label ]
+                          ]
+                      ]
                   ]
                   noscript [] [ button [ _type "submit" ] [ str "Search" ] ]
               ]
