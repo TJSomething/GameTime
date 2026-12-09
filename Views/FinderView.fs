@@ -77,7 +77,7 @@ type FinderView =
                 | _ -> str "—"
 
             div [] [
-                p [] [ str $"{List.length results} games for {playersText} in {query.MinTime}–{query.MaxTime} minutes \
+                p [ _style "padding-inline-end: 1.5rem" ] [ str $"{List.length results} games for {playersText} in {query.MinTime}–{query.MaxTime} minutes \
                             at a {query.Speed.Label.ToLowerInvariant()} pace, {query.Sort.Description} first." ]
                 p [ _style "display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.875rem" ] [
                     str $"Votes for {playersText}:"
@@ -169,9 +169,11 @@ type FinderView =
                   ]
                   noscript [] [ button [ _type "submit" ] [ str "Search" ] ]
               ]
-              // find.js marks this aria-busy while loading, and Pico gives busy elements white-space: nowrap
-              // (meant for buttons), which the table inherits: titles stop wrapping and the Game column widens
-              div [ _id "results"; attr "aria-live" "polite"; _style "white-space: normal" ] [
-                  FinderView.RenderResults(pathBase, query, results)
+              div [ _style "position: relative" ] [
+                  // find.js marks this aria-busy while loading, so Pico draws its spinner here. It's positioned out of
+                  // the flow: on the results themselves, Pico's spinner pushes the table down a line, and its
+                  // white-space: nowrap (meant for buttons) stops titles wrapping, widening the Game column
+                  span [ _id "results-status"; _style "position: absolute; top: 0; right: 0" ] []
+                  div [ _id "results"; attr "aria-live" "polite" ] [ FinderView.RenderResults(pathBase, query, results) ]
               ]
               script [ _data "path-base" pathBase; _src $"{pathBase}/js/find.js" ] [] ]

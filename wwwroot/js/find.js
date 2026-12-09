@@ -3,9 +3,11 @@
 (() => {
     const form = document.getElementById("finder");
     const results = document.getElementById("results");
+    // Shows Pico's spinner without moving the results (see FinderView)
+    const status = document.getElementById("results-status");
     const pathBase = document.currentScript?.getAttribute("data-path-base") ?? "";
 
-    if (!(form instanceof HTMLFormElement) || !(results instanceof HTMLDivElement)) return;
+    if (!(form instanceof HTMLFormElement) || !(results instanceof HTMLDivElement) || !status) return;
 
     /** @type {number | undefined} */
     let debounceTimer;
@@ -22,7 +24,7 @@
         const controller = new AbortController();
         inFlight = controller;
 
-        results.setAttribute("aria-busy", "true");
+        status.setAttribute("aria-busy", "true");
         try {
             const resp = await fetch(`${pathBase}/find/results?${params}`, { signal: controller.signal });
             if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
@@ -33,7 +35,7 @@
             results.textContent = "Something went wrong loading results. Please try again.";
         } finally {
             if (inFlight === controller) {
-                results.removeAttribute("aria-busy");
+                status.removeAttribute("aria-busy");
                 inFlight = undefined;
             }
         }
