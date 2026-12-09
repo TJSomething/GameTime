@@ -1,5 +1,6 @@
 namespace GameTime.Views
 
+open System.Globalization
 open GameTime.Services.Internal
 open Giraffe.ViewEngine
 
@@ -22,6 +23,10 @@ type FinderForm =
       Sort: FinderSortOption }
 
 type FinderView =
+    /// Best, Recommended and Not recommended segment colors: distinct in lightness as well as hue
+    static member VoteColors =
+        [ "Best", "#3730a3"; "Recommended", "#a5b4fc"; "Not recommended", "#ea6a1f" ]
+
     static member Speeds =
         [ { Key = "veryfast"; Label = "Very fast"; Percentile = 10 }
           { Key = "fast"; Label = "Fast"; Percentile = 25 }
@@ -49,21 +54,47 @@ type FinderView =
             let optFloat (fmt: string) (value: double option) =
                 value |> Option.map (fun v -> v.ToString(fmt)) |> Option.defaultValue "—"
 
+            // A stacked bar of each answer's share, with the total so a thin poll stands out
             let votes (r: GameFinderResult) =
                 match r.Best, r.Recommended, r.NotRecommended with
-                | Some b, Some rec', Some nr -> $"{b} / {rec'} / {nr}"
-                | _ -> "—"
+                | Some b, Some rec', Some nr when b + rec' + nr > 0 ->
+                    let total = b + rec' + nr
+                    // Invariant culture: this goes into CSS, which needs a "." decimal separator
+                    let share (n: int) =
+                        (100.0 * float n / float total).ToString("0.#", CultureInfo.InvariantCulture)
+                    let summary = $"{b:N0} best, {rec':N0} recommended, {nr:N0} not recommended"
+
+                    div [ _style "display: flex; align-items: center; gap: 0.6rem" ] [
+                        div [ attr "role" "img"
+                              attr "aria-label" summary
+                              _title summary
+                              _style "display: flex; flex: none; width: 8rem; height: 0.75rem; border-radius: 3px; overflow: hidden" ] [
+                            for n, (_, color) in List.zip [ b; rec'; nr ] FinderView.VoteColors do
+                                span [ _style $"width: {share n}%%; background: {color}" ] []
+                        ]
+                        small [ _style "white-space: nowrap" ] [ str $"{total:N0} votes" ]
+                    ]
+                | _ -> str "—"
 
             div [] [
                 p [] [ str $"{List.length results} games for {playersText} in {query.MinTime}–{query.MaxTime} minutes \
                             at a {query.Speed.Label.ToLowerInvariant()} pace, {query.Sort.Description} first." ]
+                p [ _style "display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.875rem" ] [
+                    str $"Votes for {playersText}:"
+                    for label, color in FinderView.VoteColors do
+                        span [ _style "display: inline-flex; align-items: center; gap: 0.35rem" ] [
+                            span [ attr "aria-hidden" "true"
+                                   _style $"width: 0.75rem; height: 0.75rem; border-radius: 2px; background: {color}" ] []
+                            str label
+                        ]
+                ]
                 figure [ _class "overflow-auto" ] [
                     table [ _class "striped" ] [
                         thead [] [
                             tr [] [
                                 th [] [ str "Game" ]
                                 th [] [ str "Est. time" ]
-                                th [ _title $"Best / Recommended / Not recommended votes for {playersText}" ] [ str "Votes" ]
+                                th [ _title $"Share of BGG poll votes for Best, Recommended and Not recommended at {playersText}" ] [ str "Votes" ]
                                 th [] [ str "Weight" ]
                                 th [] [ str "Rating" ]
                                 th [ _title $"BGG users who logged a play with {playersText}, counted once per month, \
@@ -85,7 +116,7 @@ type FinderView =
                                         ]
                                     ]
                                     td [] [ str $"{r.PlayTime} min" ]
-                                    td [] [ str (votes r) ]
+                                    td [] [ votes r ]
                                     td [] [ str (optFloat "0.00" r.AverageWeight) ]
                                     td [] [ str (optFloat "0.0" r.BayesAverageRating) ]
                                     td [] [ str $"{r.RecentPlayers:N0}" ]
