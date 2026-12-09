@@ -30,7 +30,11 @@ type FinderView =
           { Key = "veryslow"; Label = "Very slow"; Percentile = 90 } ]
 
     static member SortOptions =
-        [ { Key = "popular"; Label = "Most played"; Description = "most played at this count"; Sort = Popular }
+        [ { Key = "popular"; Label = "Most played lately"; Description = "most played lately at this count"; Sort = Popular }
+          { Key = "alltime"
+            Label = "Most played all-time"
+            Description = "most played all-time at this count"
+            Sort = PopularAllTime }
           { Key = "rating"; Label = "Highest rated"; Description = "highest rated"; Sort = Rating }
           { Key = "fit"; Label = "Best at this count"; Description = "best suited to this count"; Sort = Fit }
           { Key = "shortest"; Label = "Shortest"; Description = "shortest"; Sort = Shortest } ]
@@ -62,7 +66,11 @@ type FinderView =
                                 th [ _title $"Best / Recommended / Not recommended votes for {playersText}" ] [ str "Votes" ]
                                 th [] [ str "Weight" ]
                                 th [] [ str "Rating" ]
-                                th [ _title $"Distinct BGG users who logged a play with {playersText}" ] [ str "Players" ]
+                                th [ _title $"BGG users who logged a play with {playersText}, counted once per month, \
+                                             over the {GameFinderQuery.RECENT_MONTHS} months before the game's plays were last fetched" ] [
+                                    str "Recent players"
+                                ]
+                                th [ _title $"Distinct BGG users who ever logged a play with {playersText}" ] [ str "All-time players" ]
                                 th [ _title $"Logged plays with {playersText}" ] [ str "Plays" ]
                             ]
                         ]
@@ -80,6 +88,7 @@ type FinderView =
                                     td [] [ str (votes r) ]
                                     td [] [ str (optFloat "0.00" r.AverageWeight) ]
                                     td [] [ str (optFloat "0.0" r.BayesAverageRating) ]
+                                    td [] [ str $"{r.RecentPlayers:N0}" ]
                                     td [] [ str $"{r.UniquePlayers:N0}" ]
                                     td [] [ str $"{r.PlayCount:N0}" ]
                                 ]

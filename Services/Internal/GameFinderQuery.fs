@@ -15,8 +15,11 @@ type GameFinderResult =
       PlayTime: int
       /// Logged plays at the requested player count
       PlayCount: int
-      /// Distinct users who logged a play at the requested player count
+      /// Distinct users who logged a play at the requested player count, all-time
       UniquePlayers: int
+      /// Monthly distinct users at the requested player count, summed over the 12 complete months before the game's
+      /// plays were last fetched. A user active in several months counts once per month.
+      RecentPlayers: int
       Best: int option
       Recommended: int option
       NotRecommended: int option
@@ -24,9 +27,11 @@ type GameFinderResult =
       BayesAverageRating: double option }
 
 type GameFinderSort =
-    /// Most distinct users playing at this player count
+    /// Most monthly players at this player count over the last year of fetched plays
     | Popular
-    /// BGG Bayesian rating; unrated games (null or 0) follow, by popularity
+    /// Most distinct users ever playing at this player count; favors games that have been out longer
+    | PopularAllTime
+    /// BGG Bayesian rating; unrated games (null or 0) follow, by recent popularity
     | Rating
     /// Share of Best/Recommended votes at this player count, smoothed so a handful of votes can't top the list
     | Fit
@@ -37,13 +42,23 @@ type GameFinderQuery(dbContext: DbContext) =
     // Fixed clauses only: ORDER BY can't be parameterized, so never build this from user input
     static let orderBy =
         function
-        | Popular -> "pas.UniquePlayers DESC"
-        | Rating -> "COALESCE(g.BayesAverageRating, 0) = 0, g.BayesAverageRating DESC, pas.UniquePlayers DESC"
+        | Popular -> "RecentPlayers DESC, pas.UniquePlayers DESC"
+        | PopularAllTime -> "pas.UniquePlayers DESC"
+        | Rating -> "COALESCE(g.BayesAverageRating, 0) = 0, g.BayesAverageRating DESC, RecentPlayers DESC"
         | Fit ->
             "v.GameId IS NULL, \
              (v.Best + 0.5 * v.Recommended) / (v.Best + v.Recommended + v.NotRecommended + 10.0) DESC, \
-             pas.UniquePlayers DESC"
-        | Shortest -> "ptp.PlayTime ASC, pas.UniquePlayers DESC"
+             RecentPlayers DESC"
+        | Shortest -> "ptp.PlayTime ASC, RecentPlayers DESC"
+
+    /// Month number (see PlayStats.dateToMonth) of the game's last completed fetch. Plays are only as fresh as that
+    /// fetch, so the recent window ends there rather than at today, which would undercount games not refetched lately.
+    // language=sql
+    static let fetchedMonth =
+        "(CAST(strftime('%Y', g.UpdateFinishedAt) AS INTEGER) * 12 + CAST(strftime('%m', g.UpdateFinishedAt) AS INTEGER) - 1)"
+
+    /// Months in the recent popularity window
+    static member RECENT_MONTHS = 12
 
     /// Percentiles exist even for a single logged play, so require a minimum sample before trusting them
     static member MIN_PLAYS = 20
@@ -73,6 +88,13 @@ SELECT
     ptp.PlayTime,
     pas.PlayCount,
     pas.UniquePlayers,
+    -- Index-only range scan on the Migrate13 index; the month of the fetch itself is partial, so it's excluded
+    (SELECT COALESCE(SUM(m.UniquePlayers), 0)
+     FROM PlayAmountStats m
+     WHERE m.GameId = g.Id
+       AND m.PlayerCount = @PlayerCount
+       AND m.Month >= {fetchedMonth} - @RecentMonths
+       AND m.Month < {fetchedMonth}) AS RecentPlayers,
     v.Best,
     v.Recommended,
     v.NotRecommended,
@@ -108,6 +130,7 @@ LIMIT @MaxResults
                        MinTime = minTime
                        MaxTime = maxTime
                        MinPlays = GameFinderQuery.MIN_PLAYS
+                       RecentMonths = GameFinderQuery.RECENT_MONTHS
                        MaxResults = GameFinderQuery.MAX_RESULTS |})
             PreserveRecordFields<GameFinderResult>
 
