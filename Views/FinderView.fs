@@ -169,5 +169,9 @@ type FinderView =
                   ]
                   noscript [] [ button [ _type "submit" ] [ str "Search" ] ]
               ]
-              div [ _id "results"; attr "aria-live" "polite" ] [ FinderView.RenderResults(pathBase, query, results) ]
+              // find.js marks this aria-busy while loading, and Pico gives busy elements white-space: nowrap
+              // (meant for buttons), which the table inherits: titles stop wrapping and the Game column widens
+              div [ _id "results"; attr "aria-live" "polite"; _style "white-space: normal" ] [
+                  FinderView.RenderResults(pathBase, query, results)
+              ]
               script [ _data "path-base" pathBase; _src $"{pathBase}/js/find.js" ] [] ]
