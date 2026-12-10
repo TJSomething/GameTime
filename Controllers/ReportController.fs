@@ -39,7 +39,7 @@ type ReportController(
         | _ -> Task.FromResult(Results.BadRequest())
         
     member this.WaitForReport(context: HttpContext, id: Guid): Task<IResult> =
-        let renderReport (report: Report) =
+        let render (report: Report) (pending: PendingReport option) =
             let tokens = antiforgeryService.GetAndStoreTokens(context)
             
             let deserializedReportResult =
@@ -58,47 +58,41 @@ type ReportController(
                         antiforgeryToken = tokens.RequestToken,
                         antiforgeryFormField = tokens.FormFieldName,
                         lastReportQuery = report.Query,
-                        report = deserializedReportResult
+                        report = deserializedReportResult,
+                        ?pending = pending
                     )
                     |> RenderView.AsString.htmlDocument))
         
+        let isFinished (r: Report) = r.Status = "done" || r.Status = "error"
         
         task {
             let! report1 = reportManager.GetReport(dbContext, id)
             
-            let result1 =
-                match report1 with
-                | None ->
-                    Some (Results.NotFound())
-                | Some r when r.Status = "done" || r.Status = "error" ->
-                    Some (renderReport r)
-                | _ -> None
-            
-            // result1 is None when the report is still loading.
-            // Wait a bit to see if it wraps up before we time out.
-            if result1.IsNone then
+            // Wait a bit to see if a running report wraps up, so quick reports skip the loading page
+            match report1 with
+            | Some r when not (isFinished r) ->
                 // Cancel the timeout once we're done waiting so its timer doesn't linger
                 use timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted)
-                let timeout = Task.Delay(10000, timeoutCts.Token)
+                let timeout = Task.Delay(5000, timeoutCts.Token)
                 let! _ = Task.WhenAny(reportManager.SubscribeToReport(id), timeout)
                 timeoutCts.Cancel()
+            | _ -> ()
             
-            let! report2 = reportManager.GetReport(dbContext, id)
+            let! report2 =
+                match report1 with
+                | Some r when not (isFinished r) -> reportManager.GetReport(dbContext, id)
+                | _ -> Task.FromResult(report1)
             
             match report2 with
             | None ->
                 return Results.NotFound()
-            | Some r when r.Status = "done" || r.Status = "error" ->
-                return renderReport r
-            | _ ->
-                // If we still haven't loaded, despite waiting, redirect again
-                let url =
-                    if config.PathBase = "/" then
-                        $"/report/{id}"
-                    else
-                        $"{config.PathBase}/report/{id}"
-                        
-                return Results.LocalRedirect(url, preserveMethod = true)
+            | Some r when isFinished r ->
+                return render r None
+            | Some r ->
+                // Still running: show a loading page, which reloads itself to wait again
+                let createdAt = DateTime.SpecifyKind(r.CreatedAt, DateTimeKind.Utc)
+                let elapsed = max 0 (int (DateTime.UtcNow - createdAt).TotalSeconds)
+                return render r (Some { Status = r.Status; ElapsedSeconds = elapsed })
         }
         
     member this.ReportForm(context: HttpContext) =
