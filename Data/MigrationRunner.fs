@@ -27,6 +27,7 @@ let safeInit (conn: IDbConnection) =
             do! Migrate11.Run conn
             do! Migrate12.Run conn
             do! Migrate13.Run conn
+            do! Migrate14.Run conn
             let! _ = "PRAGMA foreign_keys = ON;" |> conn.ExecuteAsync
             isAlreadyInitialized <- true
             OptionTypes.register ()

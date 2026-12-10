@@ -80,7 +80,14 @@ WITH candidates AS MATERIALIZED (
     WHERE PlayerCount = @PlayerCount
       AND Percentile = @Percentile
       AND PlayTime BETWEEN @MinTime AND @MaxTime
-    ORDER BY GameId)
+    ORDER BY GameId),
+-- Votes may contain duplicate rows per player count; keep the one with the most votes. SQLite takes bare columns
+-- from the row that supplied MAX(). One contiguous range of the Migrate14 index, instead of a lookup per game.
+votes AS MATERIALIZED (
+    SELECT GameId, Best, Recommended, NotRecommended, MAX(Best + Recommended + NotRecommended)
+    FROM PlayerCountVote
+    WHERE PlayerCount = @PlayerCount
+    GROUP BY GameId)
 SELECT
     g.Id,
     g.Title,
@@ -88,7 +95,7 @@ SELECT
     ptp.PlayTime,
     pas.PlayCount,
     pas.UniquePlayers,
-    -- Index-only range scan on the Migrate13 index; the month of the fetch itself is partial, so it's excluded
+    -- Index-only range scan on the Migrate14 index; the month of the fetch itself is partial, so it's excluded
     (SELECT COALESCE(SUM(m.UniquePlayers), 0)
      FROM PlayAmountStats m
      WHERE m.GameId = g.Id
@@ -101,19 +108,14 @@ SELECT
     g.AverageWeight,
     g.BayesAverageRating
 FROM candidates ptp
--- CROSS JOIN pins SQLite's join order: filter on the covering play stats index (Migrate13) before
+-- CROSS JOIN pins SQLite's join order: filter on the covering play stats index (Migrate14) before
 -- paying for Game row lookups, since most time-range matches lack enough plays
 CROSS JOIN PlayAmountStats pas
   ON pas.GameId = ptp.GameId
  AND pas.Month IS NULL
  AND pas.PlayerCount = @PlayerCount
 CROSS JOIN Game g ON g.Id = ptp.GameId
--- Votes may contain duplicate rows per player count; take the one with the most votes
-LEFT JOIN PlayerCountVote v ON v.rowid = (
-    SELECT rowid FROM PlayerCountVote
-    WHERE GameId = g.Id AND PlayerCount = @PlayerCount
-    ORDER BY Best + Recommended + NotRecommended DESC
-    LIMIT 1)
+LEFT JOIN votes v ON v.GameId = g.Id
 WHERE g.Title IS NOT NULL
   AND g.UpdateFinishedAt IS NOT NULL
   AND pas.PlayCount >= @MinPlays
