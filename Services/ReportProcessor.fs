@@ -103,7 +103,43 @@ type ReportProcessor(logger: ILogger<ReportProcessor>, serviceProvider: IService
             return rows.AsEnumerable() |> Seq.map _.AsEnumerable()
         }
     
+    /// <summary>
+    /// Fails reports left unfinished by a previous run. Their queue signals were lost with that process, so
+    /// nothing would ever pick them up. They aren't rerun, since a query that never finished might never finish.
+    /// </summary>
+    let failInterruptedReports () =
+        task {
+            use scope = serviceProvider.CreateAsyncScope()
+            use dbContext = scope.ServiceProvider.GetRequiredService<DbContext>()
+
+            let result =
+                JsonSerializer.Serialize(
+                    [ [ "Error" ]
+                      [ "The server restarted before this report finished. Run it again to retry." ] ])
+
+            let! count =
+                update {
+                    for r in dbContext.Report do
+                        setColumn r.UpdatedAt DateTime.UtcNow
+                        setColumn r.Result (Some result)
+                        setColumn r.Status "error"
+                        where (r.Status = "new" || r.Status = "pending")
+                } |> dbContext.GetConnection().UpdateAsync
+
+            if count > 0 then
+                logger.LogWarning("Marked {Count} interrupted report(s) as failed", count)
+        }
+
     static member MAX_RESULT_ROWS = 10_000
+
+    member private this.BaseStartAsync(cancellationToken: CancellationToken) = base.StartAsync(cancellationToken)
+
+    // Runs before the server starts taking requests, so it can't catch reports submitted in this run
+    override this.StartAsync(cancellationToken: CancellationToken) =
+        task {
+            do! failInterruptedReports ()
+            do! this.BaseStartAsync(cancellationToken)
+        }
 
     override this.ExecuteAsync(cancellationToken: CancellationToken) =
         task {
