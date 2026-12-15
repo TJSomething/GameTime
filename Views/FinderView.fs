@@ -141,8 +141,8 @@ type FinderView =
             [ h2 [] [ str "Find a game for your time slot" ]
               p [] [
                   str "Estimates are based on play lengths logged on BoardGameGeek for the chosen player count. \
-                       Speed picks which share of logged plays finished within the time: a typical group is the \
-                       median, a slow group the 75th percentile, and so on. "
+                       Group speed picks which share of logged plays finished within the time: a typical group is the \
+                       50th percentile (the median), a slow group the 75th percentile, etc."
                   str $"Only games with at least {GameFinderQuery.MIN_PLAYS} logged plays at that count are shown."
               ]
               form [ _method "get"; _action $"{pathBase}/find"; _id "finder" ] [
