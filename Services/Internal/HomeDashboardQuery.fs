@@ -42,6 +42,8 @@ type HomeDashboardQuery(dbContext: DbContext) =
                     for g in dbContext.Game do
                         where (isNotNullValue g.UpdateFinishedAt)
                         andWhere (isNotNullValue g.Title)
+                        // Board games and expansions only, like the finder
+                        andWhere (isNotNullValue g.ItemType)
                         orderByDescending g.UpdateFinishedAt
                         take 0 10
                 }
@@ -92,6 +94,9 @@ random_play_loop(gameids, nextrowid, count) as (
                     and Play.GameId not in (
                         select value from json_each(gameids)
                     )
+                    -- Board games and expansions only, like the finder. Checked here rather than after the loop
+                    -- so that skipped games don't leave the list short.
+                    and (select ItemType from Game where Game.Id = Play.GameId) is not null
             ) = 0 then
                 gameids
             else

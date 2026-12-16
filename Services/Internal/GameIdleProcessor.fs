@@ -230,7 +230,10 @@ join Play
                 // Take the first three letters of a random word
                 let ids =
                     randomUserPlaysPage
-                    |?> _.XPathSelectElements("//item[//subtype[@value = \"boardgame\"]]")
+                    // Relative to each item: a bare //subtype searches the whole page, which let through every
+                    // item, video games included, whenever any play on the page was a board game. Expansions also
+                    // carry the boardgame subtype, so they still match.
+                    |?> _.XPathSelectElements("//item[subtypes/subtype[@value = \"boardgame\"]]")
                     |> Option.toList
                     |> Seq.concat
                     |> Seq.collect (fun elem -> attrInt "." "objectid" elem |> Option.toList)

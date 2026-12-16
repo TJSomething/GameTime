@@ -88,10 +88,17 @@
      * @returns {Promise<Game[]>}
      */
     const getGameById = async (id) => {
-        const url = new URL("https://boardgamegeek.com/xmlapi2/thing?type=boardgame");
+        // Expansions too: unlike search, thing's boardgame type leaves them out
+        const url = new URL("https://boardgamegeek.com/xmlapi2/thing?type=boardgame,boardgameexpansion");
         url.searchParams.set("id", id);
 
-        const resp = await fetch(url);
+        const resp = await fetch(url, {
+            method: "GET",
+            mode: "cors",
+            headers: {
+                "Authorization": `Bearer ${token}`,
+            },
+        });
         const rawXml = await resp.text();
         
         return extractGames(rawXml);
