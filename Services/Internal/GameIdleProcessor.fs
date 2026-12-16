@@ -260,6 +260,8 @@ join Play
     // - Games that were unfinished but successfully fetched at least some plays, or that haven't been touched in an
     //   hour (their fetch died before reaching plays, say in a restart)
     // - Finished games that used an old version of the fetcher, refetching only their info if that's all they lack
+    //
+    // Both of those skip games that have failed Game.MAX_FETCH_ATTEMPTS fetches in a row.
     // - Games on the BGG hottest games list
     // - A random game using random search strings
     // - The least recently updated game
@@ -288,11 +290,13 @@ join Play
                             // No job is active, so nothing unfinished is still in progress. The hour keeps a game
                             // whose fetch keeps failing from being retried every second.
                             let retryBefore = DateTime.Now.AddHours(-1)
+                            let maxAttempts = Game.MAX_FETCH_ATTEMPTS
                             let! unfinishedGames =
                                 select {
                                     for g in dbContext.Game do
                                         where (isNullValue g.UpdateFinishedAt)
                                         andWhere (g.FetchedPlays > 0 || g.UpdateTouchedAt < retryBefore)
+                                        andWhere (g.FetchAttempts < maxAttempts)
                                         orderBy g.Id
                                         take 0 1
                                 }
@@ -307,7 +311,11 @@ join Play
                                         for g in dbContext.Game do
                                             where (isNotNullValue g.UpdateFinishedAt)
                                             andWhere (g.UpdateVersion < version || isNullValue g.UpdateVersion)
-                                            orderBy g.Id
+                                            andWhere (g.FetchAttempts < maxAttempts)
+                                            // A failed info-only upgrade leaves the game finished on its old
+                                            // version, so put it behind the others rather than retrying it at once
+                                            orderBy g.FetchAttempts
+                                            thenBy g.Id
                                             take 0 1
                                     }
                                     |> dbContext.GetConnection().SelectAsync<Game>

@@ -33,6 +33,16 @@ type GameInitializationProcessor
     ) =
     let jobQueue: (int * FetchKind) Channel = Channel.CreateUnbounded()
 
+    /// Counts a fetch as it starts, so one that fails still counts toward Game.MAX_FETCH_ATTEMPTS
+    let countFetchAttempt (db: DbContext) (id: int) =
+        task {
+            let! _ =
+                db.GetConnection().ExecuteAsync(
+                    "update Game set FetchAttempts = FetchAttempts + 1 where Id = @id",
+                    {| id = id |})
+            ()
+        }
+
     let initializeJob (db: DbContext) (id: int) =
         task {
             let! gameResult =
@@ -71,7 +81,8 @@ type GameInitializationProcessor
                               AverageWeight = None
                               ItemType = None
                               // Set once the fetch finishes, so a fetch that dies partway gets retried
-                              UpdateVersion = None }
+                              UpdateVersion = None
+                              FetchAttempts = 1 }
                     }
                     |> db.GetConnection().InsertAsync
 
@@ -89,6 +100,7 @@ type GameInitializationProcessor
                     }
                     |> db.GetConnection().UpdateAsync
 
+                do! countFetchAttempt db id
                 return ()
         }
 
@@ -214,6 +226,7 @@ type GameInitializationProcessor
                     update {
                         for g in db.Game do
                             setColumn g.UpdateVersion (Some Game.CURRENT_VERSION)
+                            setColumn g.FetchAttempts 0
                             where (g.Id = id)
                     }
                     |> fun q -> conn.UpdateAsync(q, txn)
@@ -248,6 +261,7 @@ type GameInitializationProcessor
                             try
                                 try
                                     logger.LogInformation("Fetching info for game #{Game}", id)
+                                    do! countFetchAttempt dbContext id
                                     do! refreshGameInfo dbContext id true
                                 with ex ->
                                     raise (Exception($"Error in fetching info for game {id}", ex))

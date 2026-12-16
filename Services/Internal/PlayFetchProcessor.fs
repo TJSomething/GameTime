@@ -239,7 +239,8 @@ type PlayFetchProcessor(
                     set UpdateTouchedAt = @now,
                         UpdateStartedAt = coalesce(UpdateStartedAt, @now),
                         UpdateFinishedAt = @now,
-                        UpdateVersion = @version
+                        UpdateVersion = @version,
+                        FetchAttempts = 0
                     where id = @id
                     """,
                     {| now = now
