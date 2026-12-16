@@ -31,7 +31,7 @@ let safeInit (conn: IDbConnection) =
             do! Migrate15.Run conn
             let! _ = "PRAGMA foreign_keys = ON;" |> conn.ExecuteAsync
             isAlreadyInitialized <- true
-            OptionTypes.register ()
+            DapperTypeHandlers.register ()
     }
     |> Async.AwaitTask
     |> Async.RunSynchronously

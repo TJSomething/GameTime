@@ -22,6 +22,7 @@
         <Compile Include="XmlUtils.fs" />
         <Compile Include="Data\AppUser.fs" />
         <Compile Include="Data\Entities.fs" />
+        <Compile Include="Data\DapperTypeHandlers.fs" />
         <Compile Include="Data\Migrations\Migrate0.fs" />
         <Compile Include="Data\Migrations\Migrate1.fs" />
         <Compile Include="Data\Migrations\Migrate2.fs" />
