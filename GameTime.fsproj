@@ -37,6 +37,7 @@
         <Compile Include="Data\Migrations\Migrate12.fs" />
         <Compile Include="Data\Migrations\Migrate13.fs" />
         <Compile Include="Data\Migrations\Migrate14.fs" />
+        <Compile Include="Data\Migrations\Migrate15.fs" />
         <Compile Include="Data\MigrationRunner.fs" />
         <Compile Include="Data\DbContext.fs" />
         <Compile Include="Data\DbCache.fs" />
