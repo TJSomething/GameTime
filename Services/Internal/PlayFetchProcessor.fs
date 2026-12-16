@@ -238,11 +238,14 @@ type PlayFetchProcessor(
                     update Game
                     set UpdateTouchedAt = @now,
                         UpdateStartedAt = coalesce(UpdateStartedAt, @now),
-                        UpdateFinishedAt = @now
+                        UpdateFinishedAt = @now,
+                        UpdateVersion = @version
                     where id = @id
                     """,
                     {| now = now
-                       id = id |})
+                       id = id
+                       // Stamped only here, once everything is fetched, so a fetch that dies partway gets retried
+                       version = Game.CURRENT_VERSION |})
             ()
         }
         

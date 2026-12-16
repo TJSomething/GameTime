@@ -27,9 +27,14 @@ type Game =
       UpdateFinishedAt: DateTime option
       UpdateVersion: int option
       FetchedPlays: int
-      TotalPlays: int }
+      TotalPlays: int
+      /// BGG's item type ("boardgame" or "boardgameexpansion"), or None when BGG returned no such item: a video game,
+      /// a deleted entry, or a game not fetched since this was added
+      ItemType: string option }
     with
-    static member CURRENT_VERSION = 3
+    static member CURRENT_VERSION = 4
+    /// Games on this version only need their BGG info and votes refetched to reach CURRENT_VERSION, not their plays
+    static member INFO_ONLY_UPGRADE_FROM = 3
 
 type PlayerCountVote =
     { GameId: int

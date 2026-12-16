@@ -118,6 +118,8 @@ CROSS JOIN Game g ON g.Id = ptp.GameId
 LEFT JOIN votes v ON v.GameId = g.Id
 WHERE g.Title IS NOT NULL
   AND g.UpdateFinishedAt IS NOT NULL
+  -- Board games and expansions only: BGG returned no such item for video games and deleted entries
+  AND g.ItemType IS NOT NULL
   AND pas.PlayCount >= @MinPlays
   -- Logged plays outside the box range are usually variants or mistakes, and the vote poll doesn't cover them
   AND (g.BoxMinPlayers IS NULL OR g.BoxMinPlayers = 0 OR g.BoxMinPlayers <= @PlayerCount)

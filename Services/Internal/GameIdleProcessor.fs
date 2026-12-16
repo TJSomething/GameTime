@@ -22,7 +22,7 @@ type IdleFilterMode =
 
 type GameIdleProcessor
     (
-        enqueue: int -> unit,
+        enqueue: int -> FetchKind -> unit,
         getActiveJobCount: unit -> int,
         serviceProvider: IServiceProvider,
         fetcher: XmlFetcher
@@ -257,8 +257,9 @@ join Play
     // Once a minute, if no games are being fetched, check for each of these until a
     // matching game is found.
     //
-    // - Games that were unfinished but successfully fetched at least some plays
-    // - Finished games that used an old version of the fetcher
+    // - Games that were unfinished but successfully fetched at least some plays, or that haven't been touched in an
+    //   hour (their fetch died before reaching plays, say in a restart)
+    // - Finished games that used an old version of the fetcher, refetching only their info if that's all they lack
     // - Games on the BGG hottest games list
     // - A random game using random search strings
     // - The least recently updated game
@@ -268,6 +269,7 @@ join Play
                 let! nextGameId =
                     task {
                         let mutable result = None
+                        let mutable kind = Full
                         
                         let calcResultIfNeeded (thunk: unit -> int option Task) =
                             task {
@@ -283,11 +285,14 @@ join Play
                             use scope = serviceProvider.CreateAsyncScope()
                             use dbContext = scope.ServiceProvider.GetRequiredService<DbContext>()
                             
+                            // No job is active, so nothing unfinished is still in progress. The hour keeps a game
+                            // whose fetch keeps failing from being retried every second.
+                            let retryBefore = DateTime.Now.AddHours(-1)
                             let! unfinishedGames =
                                 select {
                                     for g in dbContext.Game do
                                         where (isNullValue g.UpdateFinishedAt)
-                                        andWhere (g.FetchedPlays > 0)
+                                        andWhere (g.FetchedPlays > 0 || g.UpdateTouchedAt < retryBefore)
                                         orderBy g.Id
                                         take 0 1
                                 }
@@ -295,21 +300,24 @@ join Play
                                 
                             result <- unfinishedGames |> Seq.tryHead |> Option.map _.Id
                             
-                            do! calcResultIfNeeded (fun () ->
-                                task {
-                                    let version = Some Game.CURRENT_VERSION
-                                    let! oldGames =
-                                        select {
-                                            for g in dbContext.Game do
-                                                where (isNotNullValue g.UpdateFinishedAt)
-                                                andWhere (g.UpdateVersion < version || isNullValue g.UpdateVersion)
-                                                orderBy g.Id
-                                                take 0 1
-                                        }
-                                        |> dbContext.GetConnection().SelectAsync<Game>
-                                        
-                                    return oldGames |> Seq.tryHead |> Option.map _.Id
-                                })
+                            if result.IsNone then
+                                let version = Some Game.CURRENT_VERSION
+                                let! oldGames =
+                                    select {
+                                        for g in dbContext.Game do
+                                            where (isNotNullValue g.UpdateFinishedAt)
+                                            andWhere (g.UpdateVersion < version || isNullValue g.UpdateVersion)
+                                            orderBy g.Id
+                                            take 0 1
+                                    }
+                                    |> dbContext.GetConnection().SelectAsync<Game>
+
+                                match Seq.tryHead oldGames with
+                                | Some g ->
+                                    result <- Some g.Id
+                                    if g.UpdateVersion = Some Game.INFO_ONLY_UPGRADE_FROM then
+                                        kind <- InfoOnly
+                                | None -> ()
                                 
                             do! calcResultIfNeeded (fun () ->
                                 task {
@@ -367,13 +375,13 @@ join Play
                                     return oldestGameId |> Seq.tryHead |> Option.map _.Id
                                 })
                             
-                            return result
+                            return result |> Option.map (fun id -> id, kind)
                         else
                             return None
                     }
                 
                 match nextGameId with
-                | Some id -> enqueue id
+                | Some (id, kind) -> enqueue id kind
                 | None -> ()
                 
                 try

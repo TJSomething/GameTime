@@ -36,7 +36,7 @@ type GameFetcherService(serviceProvider: IServiceProvider, logger: ILogger<GameF
     let gameIdleProcessor =
         GameIdleProcessor(
             serviceProvider = serviceProvider,
-            enqueue = gameInitializationProcessor.EnqueueFetch,
+            enqueue = (fun id kind -> gameInitializationProcessor.Enqueue(id, kind)),
             getActiveJobCount = jobTracker.GetJobCount,
             fetcher = fetcher
         )

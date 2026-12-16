@@ -1,6 +1,7 @@
 namespace GameTime.Services.Internal
 
 open System
+open System.Data
 open System.Threading
 open System.Threading.Channels
 open System.Xml.Linq
@@ -13,7 +14,14 @@ open GameTime.Data
 open GameTime.Data.Entities
 open GameTime.XmlUtils
 
+open Dapper
 open Dapper.FSharp.SQLite
+
+type FetchKind =
+    /// Refetch the game's BGG info, votes and every play, then recalculate its stats
+    | Full
+    /// Refetch only the game's BGG info and votes, leaving plays and stats alone
+    | InfoOnly
 
 type GameInitializationProcessor
     (
@@ -23,7 +31,7 @@ type GameInitializationProcessor
         jobTracker: ActiveJobTracker,
         serviceProvider: IServiceProvider
     ) =
-    let jobQueue: int Channel = Channel.CreateUnbounded()
+    let jobQueue: (int * FetchKind) Channel = Channel.CreateUnbounded()
 
     let initializeJob (db: DbContext) (id: int) =
         task {
@@ -61,7 +69,9 @@ type GameInitializationProcessor
                               Owned = None
                               NumWeights = None
                               AverageWeight = None
-                              UpdateVersion = Some Game.CURRENT_VERSION }
+                              ItemType = None
+                              // Set once the fetch finishes, so a fetch that dies partway gets retried
+                              UpdateVersion = None }
                     }
                     |> db.GetConnection().InsertAsync
 
@@ -75,7 +85,6 @@ type GameInitializationProcessor
                             setColumn g.UpdateTouchedAt DateTime.Now
                             setColumn g.FetchedPlays 0
                             setColumn g.TotalPlays 0
-                            setColumn g.UpdateVersion (Some Game.CURRENT_VERSION)
                             where (g.Id = id)
                     }
                     |> db.GetConnection().UpdateAsync
@@ -85,13 +94,15 @@ type GameInitializationProcessor
 
     let rec fetchGame (id: int) =
         task {
-            let url = $"https://boardgamegeek.com/xmlapi2/thing?id=%d{id}&type=boardgame&stats=1"
+            let url = $"https://boardgamegeek.com/xmlapi2/thing?id=%d{id}&type=boardgame,boardgameexpansion&stats=1"
 
             return! fetcher.downloadXmlAsync url
         }
     
-    let writeGameInfo (db: DbContext) (id: int) (xmlDoc: XDocument) =
+    let writeGameInfo (db: DbContext) (txn: IDbTransaction) (id: int) (xmlDoc: XDocument) =
         task {
+            let conn = db.GetConnection()
+            let itemType = attrStr "//items/item" "type" xmlDoc
             let name = attrStr "//items/item/name[@value]" "value" xmlDoc
             let year = attrInt "//items/item/yearpublished[@value]" "value" xmlDoc
             let minPlayers = attrInt "//items/item/minplayers[@value]" "value" xmlDoc
@@ -107,27 +118,45 @@ type GameInitializationProcessor
             let numWeights = attrInt "//items/item/statistics/ratings/numweights[@value]" "value" xmlDoc
             let averageWeight = attrDouble "//items/item/statistics/ratings/averageweight[@value]" "value" xmlDoc
 
+            // BGG sends no name for items it won't return, and the play fetch fills the title from plays, so keep that
             let! _ =
-                update {
-                    for g in db.Game do
-                        setColumn g.Title name
-                        setColumn g.YearPublished year
-                        setColumn g.BoxPlayTime playTime
-                        setColumn g.BoxMinPlayTime minPlayTime
-                        setColumn g.BoxMaxPlayTime maxPlayTime
-                        setColumn g.BoxMinPlayers minPlayers
-                        setColumn g.BoxMaxPlayers maxPlayers
-                        setColumn g.UsersRated usersRated
-                        setColumn g.AverageRating average
-                        setColumn g.BayesAverageRating bayesAverage
-                        setColumn g.StdDevRating stdDev
-                        setColumn g.Owned owned
-                        setColumn g.NumWeights numWeights
-                        setColumn g.AverageWeight averageWeight
-                        where (g.Id = id)
-                }
-                |> db.GetConnection().UpdateAsync
-
+                conn.ExecuteAsync(
+                    """
+                    update Game
+                    set Title = coalesce(@title, Title),
+                        ItemType = @itemType,
+                        YearPublished = @year,
+                        BoxPlayTime = @playTime,
+                        BoxMinPlayTime = @minPlayTime,
+                        BoxMaxPlayTime = @maxPlayTime,
+                        BoxMinPlayers = @minPlayers,
+                        BoxMaxPlayers = @maxPlayers,
+                        UsersRated = @usersRated,
+                        AverageRating = @average,
+                        BayesAverageRating = @bayesAverage,
+                        StdDevRating = @stdDev,
+                        Owned = @owned,
+                        NumWeights = @numWeights,
+                        AverageWeight = @averageWeight
+                    where Id = @id
+                    """,
+                    {| id = id
+                       title = name
+                       itemType = itemType
+                       year = year
+                       playTime = playTime
+                       minPlayTime = minPlayTime
+                       maxPlayTime = maxPlayTime
+                       minPlayers = minPlayers
+                       maxPlayers = maxPlayers
+                       usersRated = usersRated
+                       average = average
+                       bayesAverage = bayesAverage
+                       stdDev = stdDev
+                       owned = owned
+                       numWeights = numWeights
+                       averageWeight = averageWeight |},
+                    txn)
             ()
         }
     
@@ -152,48 +181,78 @@ type GameInitializationProcessor
                    NotRecommended = n }]
             | _ -> [])
         
-    let writePlayerCountVotes (db: DbContext) (votes: PlayerCountVote seq) =
+    /// Replaces the game's votes, clearing them when BGG sent none so stale or duplicate rows can't outlive a refetch
+    let replacePlayerCountVotes (db: DbContext) (txn: IDbTransaction) (id: int) (votes: PlayerCountVote list) =
         task {
             let conn = db.GetConnection()
-            let id = votes |> Seq.head |> _.GameId
             let! _ =
                 delete {
                     for v in db.PlayerCountVote do
                     where (v.GameId = id)
-                } |> db.GetConnection().DeleteAsync
-            let! _ =
-                insert {
-                    into db.PlayerCountVote
-                    values (Seq.toList votes)
-                }
-                |> conn.InsertAsync
-            ()
+                } |> fun q -> conn.DeleteAsync(q, txn)
+            if not votes.IsEmpty then
+                let! _ =
+                    insert {
+                        into db.PlayerCountVote
+                        values votes
+                    }
+                    |> fun q -> conn.InsertAsync(q, txn)
+                ()
+        }
+
+    /// Fetches the game's BGG info and votes and writes them in one transaction, so a failure leaves neither half done
+    let refreshGameInfo (db: DbContext) (id: int) (stampVersion: bool) =
+        task {
+            let! gameXml = fetchGame id
+            let votes = getPlayerCountVotes id gameXml |> Seq.toList
+            let conn = db.GetConnection()
+            use txn = conn.BeginTransaction()
+            do! writeGameInfo db txn id gameXml
+            do! replacePlayerCountVotes db txn id votes
+            if stampVersion then
+                let! _ =
+                    update {
+                        for g in db.Game do
+                            setColumn g.UpdateVersion (Some Game.CURRENT_VERSION)
+                            where (g.Id = id)
+                    }
+                    |> fun q -> conn.UpdateAsync(q, txn)
+                ()
+            txn.Commit()
         }
     
     member this.Start(stoppingToken: CancellationToken) =
         task {
             while (not stoppingToken.IsCancellationRequested) do
                 try
-                    let! id = jobQueue.Reader.ReadAsync(stoppingToken)
+                    let! id, kind = jobQueue.Reader.ReadAsync(stoppingToken)
 
                     // Fresh scope per job so nothing resolved here outlives the job
                     use scope = serviceProvider.CreateAsyncScope()
                     use dbContext = scope.ServiceProvider.GetRequiredService<DbContext>()
 
                     if jobTracker.StartJob(id) then
-                        try
-                            logger.LogInformation("Fetching game #{Game}", id)
-                            do! initializeJob dbContext id
-                            let! gameXml = fetchGame id
-                            do! writeGameInfo dbContext id gameXml
-                            let playerCountVotes = getPlayerCountVotes id gameXml
-                            if playerCountVotes |> Seq.isEmpty |> not then
-                                do! writePlayerCountVotes dbContext playerCountVotes
-                        with ex ->
-                            jobTracker.CloseJob(id) |> ignore
-                            raise (Exception($"Error in fetching game {id}", ex))
+                        match kind with
+                        | Full ->
+                            try
+                                logger.LogInformation("Fetching game #{Game}", id)
+                                do! initializeJob dbContext id
+                                // The play fetch stamps the version once it finishes
+                                do! refreshGameInfo dbContext id false
+                            with ex ->
+                                jobTracker.CloseJob(id) |> ignore
+                                raise (Exception($"Error in fetching game {id}", ex))
 
-                        do! playFetchChannel.WriteAsync(id, stoppingToken)
+                            do! playFetchChannel.WriteAsync(id, stoppingToken)
+                        | InfoOnly ->
+                            try
+                                try
+                                    logger.LogInformation("Fetching info for game #{Game}", id)
+                                    do! refreshGameInfo dbContext id true
+                                with ex ->
+                                    raise (Exception($"Error in fetching info for game {id}", ex))
+                            finally
+                                jobTracker.CloseJob(id) |> ignore
                     else
                         ()
 
@@ -202,4 +261,6 @@ type GameInitializationProcessor
                     ()
         }
 
-    member this.EnqueueFetch(id: int) = jobQueue.Writer.TryWrite(id) |> ignore
+    member this.Enqueue(id: int, kind: FetchKind) = jobQueue.Writer.TryWrite((id, kind)) |> ignore
+
+    member this.EnqueueFetch(id: int) = this.Enqueue(id, Full)
