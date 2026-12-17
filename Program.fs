@@ -41,7 +41,9 @@ module Program =
                 .AddEnvironmentVariables("GAMETIME_")
                 .Build()
                 
-        let ReadOnly = configurationRoot.GetValue<bool>("ReadOnly", false)
+        // Shared with DbContext, since reading from a Litestream replica turns on read-only mode too
+        let dbSettings = DbSettings.current ()
+        let ReadOnly = dbSettings.ReadOnly
                 
         let PathBase =
             Option.ofObj(configurationRoot.GetValue<string>("PathBase"))
@@ -135,6 +137,12 @@ module Program =
         
         if ReadOnly then
             app.Logger.LogWarning("Read-only mode: BGG fetching, migrations and all database writes are off")
+            
+            dbSettings.LitestreamReplicaUrl
+            |> Option.iter (fun url ->
+                // Only the location, in case a query parameter holds something private
+                let location = url.Split('?')[0]
+                app.Logger.LogWarning("Reading the database from the Litestream replica at {Location}", location))
             
             // Other POSTs write (refresh, reports, registration), so refuse them. Logging in only reads the user, since
             // AppUserStore has no lockout or security stamp store, and logging out only clears the cookie.

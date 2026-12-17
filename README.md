@@ -88,3 +88,13 @@ Application-specific settings are set with settings.json or with the `GAMETIME_`
   is opened read-only, nothing is fetched from BGG, the dashboard isn't refreshed, stats that aren't cached are
   worked out on each request, and every POST but login and logout (refresh, reports, registration) gets a 503.
   Migrations don't run, so the server won't start unless the database has already been migrated.
+- `LitestreamReplicaUrl`: read the database from this [Litestream](https://litestream.io) replica, such as
+  `s3://bucket?endpoint=...`, instead of a local file. This turns on `ReadOnly`, and the `Data Source` in
+  `sqliteConnectionString` is ignored while its other settings still apply. Credentials come from the usual variables
+  for the storage, such as `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, set before the server starts.
+- `LitestreamVfsExtension`: the path to the Litestream VFS extension, `litestream.so` from the `litestream-vfs`
+  archives in [Litestream's releases](https://github.com/benbjohnson/litestream/releases) (default: `litestream.so`
+  next to the GameTime executable). Those builds need glibc, so on Alpine they need `gcompat` or a glibc base image.
+- `LitestreamVfsOptions`: extra options for the VFS, as URI query parameters, such as
+  `poll_interval=5s&hydration_enabled=true&hydration_path=/data/replica.db` (default: none). See
+  [Litestream's VFS reference](https://litestream.io/reference/vfs/).
