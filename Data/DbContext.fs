@@ -31,6 +31,7 @@ type DbContext() =
     member this.Play = table<Play>
     member this.PlayerCountVote = table<PlayerCountVote>
     member this.PlayAmountStats = table<PlayAmountStats>
+    member this.PlayerReturnStats = table<PlayerReturnStats>
     member this.PlayTimePercentile =
         PreserveRecordFields<PlayTimePercentile>
         table<PlayTimePercentile>

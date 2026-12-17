@@ -176,7 +176,7 @@ type PlayFetchProcessor(
         task {
             let mutable notDone = true
             let mutable currentOffset = 0
-            let statsJob = MonthlyPlayStatsJob(id)
+            let statsJob = MonthlyPlayStatsJob(id, DateOnly.FromDateTime(DateTime.Now).DayNumber)
             
             while notDone do
                 let! plays =
@@ -208,6 +208,20 @@ type PlayFetchProcessor(
                         into db.PlayAmountStats
                         values (Seq.toList stats)
                     } |> db.GetConnection().InsertOrReplaceAsync
+                ()
+
+            let returnStats = statsJob.GetReturnStats()
+            let! _ =
+                delete {
+                    for s in db.PlayerReturnStats do
+                    where (s.GameId = id)
+                } |> db.GetConnection().DeleteAsync
+            if not (List.isEmpty returnStats) then
+                let! _ =
+                    insert {
+                        into db.PlayerReturnStats
+                        values returnStats
+                    } |> db.GetConnection().InsertAsync
                 ()
             
             let now = DateTime.Now

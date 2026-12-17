@@ -43,12 +43,15 @@ let monthToFirstDate (month: int) =
     let month = month % 12 + 1
     DateOnly(year, month, 1)
 
-/// Handles paginated play stats
-type MonthlyPlayStatsJob(gameId: int) =
+/// Handles paginated play stats. fetchDay (DateOnly.DayNumber) is the day the plays were fetched, which the return
+/// stats are measured from.
+type MonthlyPlayStatsJob(gameId: int, fetchDay: int) =
     let mutable playerCountToDraft = Map.empty<int, PlayAmountStatsDraft>
     let mutable monthToDraft = Map.empty<int, PlayAmountStatsDraft>
     let mutable playerMonthToDraft = Map.empty<int * int, PlayAmountStatsDraft>
     let mutable overallDraft = None
+    /// (player count, user) -> (first play day, last play day)
+    let mutable userSpans = Map.empty<int * int, int * int>
     
     let updateDraft play draftOpt =
         match draftOpt with
@@ -89,6 +92,16 @@ type MonthlyPlayStatsJob(gameId: int) =
                 |> Map.change (play.PlayerCount, month) (updateDraft play)
             
             overallDraft <- updateDraft play overallDraft
+
+            // Same skips as the Migrate18 backfill
+            match play.UserId, play.PlayedGregorianDay with
+            | Some userId, Some day when day >= PlayerReturnStats.FIRST_VALID_DAY && day <= fetchDay ->
+                userSpans <-
+                    userSpans
+                    |> Map.change (play.PlayerCount, userId) (function
+                        | Some (first, last) -> Some (min first day, max last day)
+                        | None -> Some (day, day))
+            | _ -> ()
     
     member this.GetStats() =
         let overallStats =
@@ -120,6 +133,22 @@ type MonthlyPlayStatsJob(gameId: int) =
             byMonthStats.Values
             byPlayerCountAndMonthStats.Values
         ]
+
+    /// One row per player count with any eligible users
+    member this.GetReturnStats() =
+        userSpans
+        |> Seq.choose (fun (KeyValue ((playerCount, _), (first, last))) ->
+            if first <= fetchDay - PlayerReturnStats.ELIGIBLE_DAYS then
+                Some (playerCount, last >= first + PlayerReturnStats.RETURN_AFTER_DAYS)
+            else
+                None)
+        |> Seq.groupBy fst
+        |> Seq.map (fun (playerCount, users) ->
+            { GameId = gameId
+              PlayerCount = playerCount
+              EligibleUsers = Seq.length users
+              ReturnedUsers = users |> Seq.filter snd |> Seq.length })
+        |> Seq.toList
 
 let splitStats (stats: PlayAmountStats seq) =
     let mutable playerCountToStat = Map.empty<int, PlayAmountStats>

@@ -23,6 +23,10 @@ type GameFinderResult =
       Best: int option
       Recommended: int option
       NotRecommended: int option
+      /// Users whose first play at this count was at least a year before the fetch (PlayerReturnStats)
+      ReturnEligibleUsers: int option
+      /// Of those, users who played at this count again at least 6 months after their first play
+      ReturnedUsers: int option
       AverageWeight: double option
       BayesAverageRating: double option }
 
@@ -35,6 +39,8 @@ type GameFinderSort =
     | Rating
     /// Share of Best/Recommended votes at this player count, smoothed so a handful of votes can't top the list
     | Fit
+    /// Share of players back at least 6 months after their first play at this count, smoothed toward the average
+    | Replayable
     /// Shortest estimated time first
     | Shortest
 
@@ -48,6 +54,11 @@ type GameFinderQuery(dbContext: DbContext) =
         | Fit ->
             "v.GameId IS NULL, \
              (v.Best + 0.5 * v.Recommended) / (v.Best + v.Recommended + v.NotRecommended + 10.0) DESC, \
+             RecentPlayers DESC"
+        // 0.2 is the share across all games and counts (0.17 to 0.24 by count). The prior of 100 users keeps games
+        // with a handful of users off the top; games with none eligible yet, like new releases, sit at the average.
+        | Replayable ->
+            "(COALESCE(r.ReturnedUsers, 0) + 100 * 0.2) / (COALESCE(r.EligibleUsers, 0) + 100.0) DESC, \
              RecentPlayers DESC"
         | Shortest -> "ptp.PlayTime ASC, RecentPlayers DESC"
 
@@ -105,6 +116,8 @@ SELECT
     v.Best,
     v.Recommended,
     v.NotRecommended,
+    r.EligibleUsers AS ReturnEligibleUsers,
+    r.ReturnedUsers,
     g.AverageWeight,
     g.BayesAverageRating
 FROM candidates ptp
@@ -116,6 +129,10 @@ CROSS JOIN PlayAmountStats pas
  AND pas.PlayerCount = @PlayerCount
 CROSS JOIN Game g ON g.Id = ptp.GameId
 LEFT JOIN votes v ON v.GameId = g.Id
+-- A primary key lookup; candidates arrive in GameId order, so these walk the player count's range of the Migrate18
+-- table in order. As a materialized CTE like votes, SQLite got no automatic index for it and scanned it in full for
+-- every candidate (0.2s became 13s).
+LEFT JOIN PlayerReturnStats r ON r.PlayerCount = @PlayerCount AND r.GameId = g.Id
 WHERE g.Title IS NOT NULL
   AND g.UpdateFinishedAt IS NOT NULL
   -- Board games and expansions only: BGG returned no such item for video games and deleted entries

@@ -64,6 +64,23 @@ type PlayAmountStats =
       MinutesPlayed: int
       PlayCount: int }
 
+/// How many users came back to a game at one player count months after their first play there. Only plays logged
+/// with a length are stored, so a user's history here is their length-logged plays.
+type PlayerReturnStats =
+    { GameId: int
+      PlayerCount: int
+      /// Users whose first play at this count was at least ELIGIBLE_DAYS before the fetch
+      EligibleUsers: int
+      /// Of those, users who played at this count again at least RETURN_AFTER_DAYS after their first play
+      ReturnedUsers: int }
+    with
+    // Migrate18's backfill passes these into its SQL, so it measures the same way a fetch does
+    static member ELIGIBLE_DAYS = 365
+    static member RETURN_AFTER_DAYS = 180
+    /// Play days (DateOnly.DayNumber) before this are typos or bogus dates; BGG users can enter anything. The 1970s are
+    /// the first decade where most logged plays are dated after their game was published (96%; half or less before).
+    static member FIRST_VALID_DAY = DateOnly(1970, 1, 1).DayNumber
+
 [<CLIMutable>]
 [<DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)>]
 type Migration =

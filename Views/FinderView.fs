@@ -42,6 +42,7 @@ type FinderView =
             Sort = PopularAllTime }
           { Key = "rating"; Label = "Highest rated"; Description = "highest rated"; Sort = Rating }
           { Key = "fit"; Label = "Best at this count"; Description = "best suited to this count"; Sort = Fit }
+          { Key = "replayed"; Label = "Most replayed"; Description = "most replayed at this count"; Sort = Replayable }
           { Key = "shortest"; Label = "Shortest"; Description = "shortest"; Sort = Shortest } ]
 
     static member RenderResults(pathBase: string, query: FinderForm, results: GameFinderResult list) =
@@ -102,6 +103,10 @@ type FinderView =
                                     str "Recent players"
                                 ]
                                 th [ _title $"Distinct BGG users who ever logged a play with {playersText}" ] [ str "All-time players" ]
+                                th [ _title $"Share of BGG users who logged a play with {playersText} again at least 6 months \
+                                             after their first, among those whose first was over a year before the last fetch" ] [
+                                    str "Back after 6 mo"
+                                ]
                                 th [ _title $"Logged plays with {playersText}" ] [ str "Plays" ]
                             ]
                         ]
@@ -121,6 +126,12 @@ type FinderView =
                                     td [] [ str (optFloat "0.0" r.BayesAverageRating) ]
                                     td [] [ str $"{r.RecentPlayers:N0}" ]
                                     td [] [ str $"{r.UniquePlayers:N0}" ]
+                                    td [] [
+                                        match r.ReturnedUsers, r.ReturnEligibleUsers with
+                                        | Some returned, Some eligible when eligible > 0 ->
+                                            str ((100.0 * float returned / float eligible).ToString("0", CultureInfo.InvariantCulture) + "%")
+                                        | _ -> str "—"
+                                    ]
                                     td [] [ str $"{r.PlayCount:N0}" ]
                                 ]
                         ]
