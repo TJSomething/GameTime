@@ -137,8 +137,8 @@ WHERE g.Title IS NOT NULL
   AND g.UpdateFinishedAt IS NOT NULL
   -- Board games and expansions only: BGG returned no such item for video games and deleted entries
   AND g.ItemType IS NOT NULL
-  -- BGG's "Unpublished Prototype", a catch-all entry for logging plays of unreleased designs, not a game
-  AND g.Id <> 18291
+  -- BGG's "Unpublished Prototype" isn't a game
+  AND g.Id <> {Game.UNPUBLISHED_PROTOTYPE_ID}
   AND pas.PlayCount >= @MinPlays
   -- Logged plays outside the box range are usually variants or mistakes, and the vote poll doesn't cover them
   AND (g.BoxMinPlayers IS NULL OR g.BoxMinPlayers = 0 OR g.BoxMinPlayers <= @PlayerCount)

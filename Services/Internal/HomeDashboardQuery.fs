@@ -36,6 +36,8 @@ type HomeDashboardQuery(dbContext: DbContext) =
     member this.recentGames () =
         task {
             let conn = dbContext.GetConnection()
+            // A local: Dapper.FSharp can't read a static member inside the query
+            let prototypeId = Game.UNPUBLISHED_PROTOTYPE_ID
            
             let! games =
                 select {
@@ -44,6 +46,7 @@ type HomeDashboardQuery(dbContext: DbContext) =
                         andWhere (isNotNullValue g.Title)
                         // Board games and expansions only, like the finder
                         andWhere (isNotNullValue g.ItemType)
+                        andWhere (g.Id <> prototypeId)
                         orderByDescending g.UpdateFinishedAt
                         take 0 10
                 }
@@ -97,6 +100,7 @@ random_play_loop(gameids, nextrowid, count) as (
                     -- Board games and expansions only, like the finder. Checked here rather than after the loop
                     -- so that skipped games don't leave the list short.
                     and (select ItemType from Game where Game.Id = Play.GameId) is not null
+                    and Play.GameId <> @PrototypeId
             ) = 0 then
                 gameids
             else
@@ -132,7 +136,8 @@ select Game.*
 from random_game_id
 join Game
     on Game.Id = random_game_id.GameId;
-                """ |> conn.QueryAsync<Game>
+                """
+                |> fun sql -> conn.QueryAsync<Game>(sql, {| PrototypeId = Game.UNPUBLISHED_PROTOTYPE_ID |})
             PreserveRecordFields<Game>
             
             return { Games = randomGames }
@@ -184,10 +189,12 @@ SELECT
 FROM Game
 JOIN recent_avg ON recent_avg.GameId = Game.Id
 WHERE recent_avg.month_count = 3
+  AND Game.Id <> @PrototypeId
 ORDER BY recent_avg.value DESC
 LIMIT 100
                     """,
-                    {| PlayerCount = playerCount |})
+                    {| PlayerCount = playerCount
+                       PrototypeId = Game.UNPUBLISHED_PROTOTYPE_ID |})
             PreserveRecordFields<Game>
             
             return { Games = topGames }

@@ -39,6 +39,9 @@ type Game =
     static member MAX_FETCH_ATTEMPTS = 5
     /// Games on this version only need their BGG info and votes refetched to reach CURRENT_VERSION, not their plays
     static member INFO_ONLY_UPGRADE_FROM = 3
+    /// BGG's "Unpublished Prototype", a catch-all entry for logging plays of unreleased designs. It isn't a game, but
+    /// it has enough plays to fill lists, so the finder and the dashboard leave it out.
+    static member UNPUBLISHED_PROTOTYPE_ID = 18291
 
 type PlayerCountVote =
     { GameId: int
