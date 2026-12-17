@@ -13,31 +13,33 @@ let appMessagePackSerializer = MessagePackSerializer().WithAssumedDateTimeKind(D
         
 let inline addToCache<'T> (dbContext: DbContext) key version (newItem: 'T)=
     task {
-        let typeShape = ReflectionTypeShapeProvider.Default.GetTypeShapeOrThrow<'T>()
-        PreserveRecordFields<'T>
-        let value = appMessagePackSerializer.Serialize(&newItem, typeShape)
+        // In read-only mode, values are computed on every request instead of stored
+        if not dbContext.IsReadOnly then
+            let typeShape = ReflectionTypeShapeProvider.Default.GetTypeShapeOrThrow<'T>()
+            PreserveRecordFields<'T>
+            let value = appMessagePackSerializer.Serialize(&newItem, typeShape)
         
-        let conn = dbContext.GetConnection()
+            let conn = dbContext.GetConnection()
         
-        use command = conn.CreateCommand()
-        command.CommandText <-
-            """
-                insert or replace into CacheItem
-                (Id, Version, Data)
-                values ($id, $version, zeroblob($length));
+            use command = conn.CreateCommand()
+            command.CommandText <-
+                """
+                    insert or replace into CacheItem
+                    (Id, Version, Data)
+                    values ($id, $version, zeroblob($length));
 
-                select last_insert_rowid();
-            """
+                    select last_insert_rowid();
+                """
         
-        command.Parameters.AddWithValue("$id", key) |> ignore
-        command.Parameters.AddWithValue("$version", version) |> ignore
-        command.Parameters.AddWithValue("$length", value.Length) |> ignore
+            command.Parameters.AddWithValue("$id", key) |> ignore
+            command.Parameters.AddWithValue("$version", version) |> ignore
+            command.Parameters.AddWithValue("$length", value.Length) |> ignore
         
-        let! rowidBox = command.ExecuteScalarAsync()
-        let rowid = rowidBox |> Convert.ToInt64
+            let! rowidBox = command.ExecuteScalarAsync()
+            let rowid = rowidBox |> Convert.ToInt64
         
-        use writeStream = new SqliteBlob(conn, "CacheItem", "Data", rowid)
-        do! writeStream.WriteAsync(value)
+            use writeStream = new SqliteBlob(conn, "CacheItem", "Data", rowid)
+            do! writeStream.WriteAsync(value)
     }
 
 let inline getOrCreateFromCache<'T> (dbContext: DbContext) (key: string) (version: int) (value: unit -> Task<'T>) =

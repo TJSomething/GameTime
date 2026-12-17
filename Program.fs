@@ -15,6 +15,7 @@ open Microsoft.AspNetCore.Routing
 open Microsoft.Extensions.Configuration
 open Microsoft.Extensions.DependencyInjection
 open Microsoft.Extensions.Hosting
+open Microsoft.Extensions.Logging
 open Microsoft.Extensions.Primitives
 
 open GameTime.Controllers
@@ -40,6 +41,8 @@ module Program =
                 .AddEnvironmentVariables("GAMETIME_")
                 .Build()
                 
+        let ReadOnly = configurationRoot.GetValue<bool>("ReadOnly", false)
+                
         let PathBase =
             Option.ofObj(configurationRoot.GetValue<string>("PathBase"))
             |> Option.defaultValue ""
@@ -56,6 +59,7 @@ module Program =
                 PathBase = PathBase
                 BggFrontendToken = BggFrontendToken
                 BggBackendToken = BggBackendToken
+                ReadOnly = ReadOnly
             })
         
         builder.Services.AddScoped<DbContext>()
@@ -98,12 +102,16 @@ module Program =
                     |> Nullable))
         
         builder.Services.AddSingleton<HomeDashboardService>()
-        builder.Services.AddHostedService<HomeDashboardService>(_.GetRequiredService<HomeDashboardService>())
         builder.Services.AddSingleton<GameFetcherService>()
-        builder.Services.AddHostedService<GameFetcherService>(_.GetRequiredService<GameFetcherService>())
         builder.Services.AddSingleton<ReportManager>()
         builder.Services.AddSingleton<ReportProcessor>()
-        builder.Services.AddHostedService<ReportProcessor>(_.GetRequiredService<ReportProcessor>())
+        
+        // These all write to the database, and the fetcher also calls BGG
+        if not ReadOnly then
+            builder.Services.AddHostedService<HomeDashboardService>(_.GetRequiredService<HomeDashboardService>())
+            builder.Services.AddHostedService<GameFetcherService>(_.GetRequiredService<GameFetcherService>())
+            builder.Services.AddHostedService<ReportProcessor>(_.GetRequiredService<ReportProcessor>()) |> ignore
+            
         builder.Services.AddSingleton<AppMetricsService>()
         builder.Services.AddHostedService<AppMetricsService>(_.GetRequiredService<AppMetricsService>())
         builder.Services.AddScoped<HomeController>()
@@ -124,6 +132,26 @@ module Program =
         app.UseStaticFiles()
         
         app.UseAntiforgery()
+        
+        if ReadOnly then
+            app.Logger.LogWarning("Read-only mode: BGG fetching, migrations and all database writes are off")
+            
+            // Other POSTs write (refresh, reports, registration), so refuse them. Logging in only reads the user, since
+            // AppUserStore has no lockout or security stamp store, and logging out only clears the cookie.
+            app.Use(fun (context: HttpContext) (next: RequestDelegate) ->
+                let request = context.Request
+
+                if HttpMethods.IsGet(request.Method)
+                   || HttpMethods.IsHead(request.Method)
+                   || HttpMethods.IsOptions(request.Method)
+                   || (HttpMethods.IsPost(request.Method)
+                       && (request.Path = PathString("/login") || request.Path = PathString("/logout"))) then
+                    next.Invoke(context)
+                else
+                    context.Response.StatusCode <- StatusCodes.Status503ServiceUnavailable
+                    context.Response.Headers.RetryAfter <- StringValues("3600")
+                    context.Response.WriteAsync("GameTime is in read-only mode."))
+            |> ignore
         
         app.MapGet("/", Func<HomeController, Task<IResult>>(_.Index()))
         
@@ -176,7 +204,11 @@ module Program =
         using (app.Services.CreateScope()) (fun scope ->
             use db = scope.ServiceProvider.GetRequiredService<DbContext>()
             use conn = db.GetConnection()
-            MigrationRunner.safeInit conn)
+            if ReadOnly then
+                // Migrations write, so refuse to start on a database that still needs them
+                MigrationRunner.initWithoutMigrating conn
+            else
+                MigrationRunner.safeInit conn)
 
         app.Run()
 

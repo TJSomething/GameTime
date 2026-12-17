@@ -112,6 +112,9 @@ type ListingView =
                         | None -> [])
                        [ progress [ _value $"{playCount}"; _max $"{totalPlays}" ] [] ]
                        [ script [] [ rawText "setTimeout(() => location.reload(), 10000);" ] ] ]
+             | "Unavailable" ->
+                 [ h1 [] [ str title ]
+                   p [] [ str "This game hasn't been loaded, and GameTime can't load new games right now." ] ]
              | "Initial" ->
                  [ p [] [ str "Loading..." ]
                    article [ _ariaBusy "true" ] []

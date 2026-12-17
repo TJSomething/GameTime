@@ -113,6 +113,9 @@ type GameController(dbContext: DbContext, gameFetcher: GameFetcherService, confi
                 Task.WhenAny(
                         task {
                             match (game, gameOrder) with
+                            | _ when config.ReadOnly && not (game |> Option.exists _.UpdateFinishedAt.IsSome) ->
+                                // Nothing will fetch it, so there's nothing to wait for
+                                return (Seq.empty, Seq.empty, 0.0)
                             | None, _ ->
                                 // Start if no data
                                 gameFetcher.EnqueueFetch(id)
@@ -140,6 +143,9 @@ type GameController(dbContext: DbContext, gameFetcher: GameFetcherService, confi
 
             let status, title, fetchedCount, totalPlays, timeLeft =
                 match (game, gameOrder) with
+                | _ when config.ReadOnly && not (game |> Option.exists _.UpdateFinishedAt.IsSome) ->
+                    let title = game |> Option.bind _.Title |> Option.defaultValue $"Game #{id}"
+                    ("Unavailable", title, 0, 0, None)
                 | Some g, Some _ ->
                     match (g.Title, g.UpdateStartedAt, g.UpdateFinishedAt) with
                     | Some t, Some st, None ->
@@ -255,6 +261,9 @@ type GameController(dbContext: DbContext, gameFetcher: GameFetcherService, confi
             let gameOrder = gameFetcher.GetJobOrder(id)
             
             match gameOpt, gameOrder with
+            | _ when config.ReadOnly && not (gameOpt |> Option.exists _.UpdateFinishedAt.IsSome) ->
+                // It won't be fetched
+                return Results.NotFound()
             | None, _ ->
                 // Game not fetched yet
                 gameFetcher.EnqueueFetch(id)

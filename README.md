@@ -84,3 +84,7 @@ Application-specific settings are set with settings.json or with the `GAMETIME_`
 - `BggFrontendToken`: the token for the frontend to call BGG
 - `BggBackendToken`: the token for the backend to call BGG
 - `PrometheusMetricPort`: the port where Prometheus metrics are advertised. Defaults to 9090
+- `ReadOnly`: when `true`, serve what's already in the database without changing it (default: `false`). The database
+  is opened read-only, nothing is fetched from BGG, the dashboard isn't refreshed, stats that aren't cached are
+  worked out on each request, and every POST but login and logout (refresh, reports, registration) gets a 503.
+  Migrations don't run, so the server won't start unless the database has already been migrated.

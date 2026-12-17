@@ -8,6 +8,9 @@ open Dapper.FSharp.SQLite
 open GameTime.Data.Migrations
 
 let mutable isAlreadyInitialized = false
+
+/// the Id of the last migration in safeInit: raise it when adding one
+let latestMigration = 18L
         
 let safeInit (conn: IDbConnection) =
     task {
@@ -38,3 +41,17 @@ let safeInit (conn: IDbConnection) =
     }
     |> Async.AwaitTask
     |> Async.RunSynchronously
+
+/// <summary>
+/// sets up Dapper without migrating, for read-only mode, after checking that every migration has already run
+/// </summary>
+let initWithoutMigrating (conn: IDbConnection) =
+    let applied = conn.ExecuteScalar<System.Nullable<int64>>("select max(Id) from Migration")
+    
+    if not applied.HasValue || applied.Value < latestMigration then
+        let appliedText = if applied.HasValue then $"{applied.Value}" else "none"
+        failwith
+            $"Read-only mode needs a migrated database, but the last migration applied is {appliedText} \
+              and the latest is {latestMigration}. Run once without read-only mode to migrate it."
+    
+    DapperTypeHandlers.register ()
