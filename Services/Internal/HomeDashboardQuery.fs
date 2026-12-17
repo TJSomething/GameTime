@@ -189,6 +189,8 @@ SELECT
 FROM Game
 JOIN recent_avg ON recent_avg.GameId = Game.Id
 WHERE recent_avg.month_count = 3
+  -- Board games and expansions only, like the finder
+  AND Game.ItemType IS NOT NULL
   AND Game.Id <> @PrototypeId
 ORDER BY recent_avg.value DESC
 LIMIT 100
