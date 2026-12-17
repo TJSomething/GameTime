@@ -26,6 +26,10 @@ type FinderController(dbContext: DbContext, config: AppConfig) =
         let maxTime = intParam "max" DEFAULT_MAX |> max 0 |> min MAX_MINUTES
         let speed = string q["speed"]
         let sort = string q["sort"]
+        // On unless the form says otherwise: it sends "off" from a hidden field, then "on" if the box is checked
+        let includeExpansions =
+            let values = q["expansions"]
+            values.Count = 0 || values |> Seq.contains "on"
 
         let speed =
             FinderView.Speeds
@@ -41,10 +45,11 @@ type FinderController(dbContext: DbContext, config: AppConfig) =
           Speed = speed
           Sort = sort
           MinTime = min minTime maxTime
-          MaxTime = max minTime maxTime }
+          MaxTime = max minTime maxTime
+          IncludeExpansions = includeExpansions }
 
     member private this.Search(query: FinderForm) =
-        GameFinderQuery(dbContext).Search(query.Players, query.Speed.Percentile, query.MinTime, query.MaxTime, query.Sort.Sort)
+        GameFinderQuery(dbContext).Search(query.Players, query.Speed.Percentile, query.MinTime, query.MaxTime, query.Sort.Sort, query.IncludeExpansions)
 
     member this.Page(context: HttpContext) =
         task {

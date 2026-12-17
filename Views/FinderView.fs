@@ -20,7 +20,8 @@ type FinderForm =
       Speed: FinderSpeed
       MinTime: int
       MaxTime: int
-      Sort: FinderSortOption }
+      Sort: FinderSortOption
+      IncludeExpansions: bool }
 
 type FinderView =
     /// Best, Recommended and Not recommended segment colors: distinct in lightness as well as hue
@@ -77,9 +78,11 @@ type FinderView =
                     ]
                 | _ -> str "—"
 
+            let expansionsNote = if query.IncludeExpansions then "" else ", leaving out expansions"
+
             div [] [
                 p [ _style "padding-inline-end: 1.5rem" ] [ str $"{List.length results} games for {playersText} in {query.MinTime}–{query.MaxTime} minutes \
-                            at a {query.Speed.Label.ToLowerInvariant()} pace, {query.Sort.Description} first." ]
+                            at a {query.Speed.Label.ToLowerInvariant()} pace, {query.Sort.Description} first{expansionsNote}." ]
                 p [ _style "display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.875rem" ] [
                     str $"Votes for {playersText}:"
                     for label, color in FinderView.VoteColors do
@@ -177,6 +180,13 @@ type FinderView =
                                   option [ _value o.Key; if o.Key = query.Sort.Key then _selected ] [ str o.Label ]
                           ]
                       ]
+                  ]
+                  // An unchecked box isn't submitted, so this says it was unchecked rather than left out of the link,
+                  // which means on. find.js sends one value instead of both.
+                  input [ _type "hidden"; _name "expansions"; _value "off" ]
+                  label [] [
+                      input [ _type "checkbox"; _name "expansions"; _value "on"; if query.IncludeExpansions then _checked ]
+                      str "Include expansions"
                   ]
                   noscript [] [ button [ _type "submit" ] [ str "Search" ] ]
               ]

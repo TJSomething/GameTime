@@ -19,6 +19,12 @@
 
         // URLSearchParams accepts FormData at runtime; the cast satisfies the type checker
         const params = new URLSearchParams(/** @type {any} */ (new FormData(form)));
+        // The form sends a hidden "off" ahead of the checkbox's "on" (see FinderView); one value is enough
+        const expansions = form.elements.namedItem("expansions");
+        if (expansions instanceof RadioNodeList) {
+            const box = Array.from(expansions).find((el) => el instanceof HTMLInputElement && el.type === "checkbox");
+            if (box instanceof HTMLInputElement) params.set("expansions", box.checked ? "on" : "off");
+        }
 
         inFlight?.abort();
         const controller = new AbortController();

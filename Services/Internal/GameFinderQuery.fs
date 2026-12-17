@@ -75,7 +75,9 @@ type GameFinderQuery(dbContext: DbContext) =
     static member MIN_PLAYS = 20
     static member MAX_RESULTS = 100
 
-    member this.Search(playerCount: int, percentile: int, minTime: int, maxTime: int, sort: GameFinderSort) =
+    member this.Search
+        (playerCount: int, percentile: int, minTime: int, maxTime: int, sort: GameFinderSort, includeExpansions: bool)
+        =
         task {
             let conn = dbContext.GetConnection()
 
@@ -137,6 +139,7 @@ WHERE g.Title IS NOT NULL
   AND g.UpdateFinishedAt IS NOT NULL
   -- Board games and expansions only: BGG returned no such item for video games and deleted entries
   AND g.ItemType IS NOT NULL
+  AND (@IncludeExpansions OR g.ItemType = 'boardgame')
   -- BGG's "Unpublished Prototype" isn't a game
   AND g.Id <> {Game.UNPUBLISHED_PROTOTYPE_ID}
   AND pas.PlayCount >= @MinPlays
@@ -154,7 +157,8 @@ LIMIT @MaxResults
                        MaxTime = maxTime
                        MinPlays = GameFinderQuery.MIN_PLAYS
                        RecentMonths = GameFinderQuery.RECENT_MONTHS
-                       MaxResults = GameFinderQuery.MAX_RESULTS |})
+                       MaxResults = GameFinderQuery.MAX_RESULTS
+                       IncludeExpansions = includeExpansions |})
             PreserveRecordFields<GameFinderResult>
 
             return results |> Seq.toList
