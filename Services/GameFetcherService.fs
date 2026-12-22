@@ -14,7 +14,7 @@ type GameFetcherService(serviceProvider: IServiceProvider, logger: ILogger<GameF
 
     let fetcher = XmlFetcher(logger, config)
     let jobTracker = ActiveJobTracker()
-    let playFetchQueue: int Channel = Channel.CreateUnbounded()
+    let playFetchQueue: (int * FetchPriority) Channel = Channel.CreateUnbounded()
 
     let gameInitializationProcessor =
         GameInitializationProcessor(

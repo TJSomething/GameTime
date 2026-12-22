@@ -44,7 +44,7 @@ type GameIdleProcessor
         
     let getRandomPlaysPage urlPrefix =
         (task {
-            let! firstPage = fetcher.downloadXmlAsync $"%s{urlPrefix}"
+            let! firstPage = fetcher.downloadXmlAsync($"%s{urlPrefix}", FetchPriority.Background)
             
             let totalPlays = firstPage |> attrInt "/plays" "total"
             let pageSize = firstPage.XPathSelectElements("//plays/play").Count()
@@ -60,7 +60,7 @@ type GameIdleProcessor
                     task {
                         match pageOpt.Result with
                         | Some page ->
-                            let! randomPage = fetcher.downloadXmlAsync $"%s{urlPrefix}&page=%d{page}"
+                            let! randomPage = fetcher.downloadXmlAsync($"%s{urlPrefix}&page=%d{page}", FetchPriority.Background)
                             return Some randomPage
                         | None -> return None
                     }),
@@ -126,7 +126,7 @@ type GameIdleProcessor
                     |> Option.defaultValue "the"
                 
                 // Search BGG for that prefix
-                let! resultXml = fetcher.downloadXmlAsync $"https://boardgamegeek.com/xmlapi2/search?query={searchString}&type=boardgame"
+                let! resultXml = fetcher.downloadXmlAsync($"https://boardgamegeek.com/xmlapi2/search?query={searchString}&type=boardgame", FetchPriority.Background)
                 
                 let ids = extractGameIds resultXml
                 let! missingIds = filterExistingGameIds dbContext ids mode
@@ -248,7 +248,7 @@ join Play
     
     let getNewHotGameIds(dbContext: DbContext) (mode: IdleFilterMode) =
         task {
-            let! hotnessXml = fetcher.downloadXmlAsync "https://boardgamegeek.com/xmlapi2/hot?type=boardgame"
+            let! hotnessXml = fetcher.downloadXmlAsync("https://boardgamegeek.com/xmlapi2/hot?type=boardgame", FetchPriority.Background)
             let hotIds = extractGameIds hotnessXml
             let! missingHotIds = filterExistingGameIds dbContext hotIds mode
             

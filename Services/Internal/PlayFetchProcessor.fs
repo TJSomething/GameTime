@@ -28,7 +28,7 @@ type private ParsedPlay =
 type PlayFetchProcessor(
     fetcher: XmlFetcher,
     serviceProvider: IServiceProvider,
-    playJobChannel: ChannelReader<int>,
+    playJobChannel: ChannelReader<int * FetchPriority>,
     jobTracker: ActiveJobTracker
     ) =
     let getPagePlayCount (xmlDoc: XDocument) =
@@ -93,11 +93,11 @@ type PlayFetchProcessor(
                     }
                 })
         
-    let rec fetchPlayPage (id: int) (page: int) =
+    let rec fetchPlayPage (id: int) (priority: FetchPriority) (page: int) =
         task {
             let url = $"https://boardgamegeek.com/xmlapi2/plays?id=%d{id}&page=%d{page}"
     
-            return! fetcher.downloadXmlAsync url
+            return! fetcher.downloadXmlAsync(url, priority)
         }
     
     let writePlayPage (db: DbContext) (id: int) (xmlDoc: XDocument) (prevStatus: PlayStatus) =
@@ -269,7 +269,7 @@ type PlayFetchProcessor(
         task {
             while (not stoppingToken.IsCancellationRequested) do
                 try
-                    let! id = playJobChannel.ReadAsync(stoppingToken)
+                    let! id, priority = playJobChannel.ReadAsync(stoppingToken)
 
                     // Fresh scope per job so nothing resolved here outlives the job
                     use scope = serviceProvider.CreateAsyncScope()
@@ -280,7 +280,7 @@ type PlayFetchProcessor(
                     
                     try
                         while (not stoppingToken.IsCancellationRequested && status <> FetchDone) do
-                            let! playXml = fetchPlayPage id page
+                            let! playXml = fetchPlayPage id priority page
                             let mutable notDone = true
                             while notDone do
                                 try

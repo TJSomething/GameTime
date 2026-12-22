@@ -27,11 +27,11 @@ type GameInitializationProcessor
     (
         fetcher: XmlFetcher,
         logger: ILogger,
-        playFetchChannel: ChannelWriter<int>,
+        playFetchChannel: ChannelWriter<int * FetchPriority>,
         jobTracker: ActiveJobTracker,
         serviceProvider: IServiceProvider
     ) =
-    let jobQueue: (int * FetchKind) Channel = Channel.CreateUnbounded()
+    let jobQueue: (int * FetchKind * FetchPriority) Channel = Channel.CreateUnbounded()
 
     /// Counts a fetch as it starts, so one that fails still counts toward Game.MAX_FETCH_ATTEMPTS
     let countFetchAttempt (db: DbContext) (id: int) =
@@ -104,11 +104,11 @@ type GameInitializationProcessor
                 return ()
         }
 
-    let rec fetchGame (id: int) =
+    let rec fetchGame (id: int) (priority: FetchPriority) =
         task {
             let url = $"https://boardgamegeek.com/xmlapi2/thing?id=%d{id}&type=boardgame,boardgameexpansion&stats=1"
 
-            return! fetcher.downloadXmlAsync url
+            return! fetcher.downloadXmlAsync(url, priority)
         }
     
     let writeGameInfo (db: DbContext) (txn: IDbTransaction) (id: int) (xmlDoc: XDocument) =
@@ -213,9 +213,9 @@ type GameInitializationProcessor
         }
 
     /// Fetches the game's BGG info and votes and writes them in one transaction, so a failure leaves neither half done
-    let refreshGameInfo (db: DbContext) (id: int) (stampVersion: bool) =
+    let refreshGameInfo (db: DbContext) (id: int) (priority: FetchPriority) (stampVersion: bool) =
         task {
-            let! gameXml = fetchGame id
+            let! gameXml = fetchGame id priority
             let votes = getPlayerCountVotes id gameXml |> Seq.toList
             let conn = db.GetConnection()
             use txn = conn.BeginTransaction()
@@ -238,7 +238,7 @@ type GameInitializationProcessor
         task {
             while (not stoppingToken.IsCancellationRequested) do
                 try
-                    let! id, kind = jobQueue.Reader.ReadAsync(stoppingToken)
+                    let! id, kind, priority = jobQueue.Reader.ReadAsync(stoppingToken)
 
                     // Fresh scope per job so nothing resolved here outlives the job
                     use scope = serviceProvider.CreateAsyncScope()
@@ -251,18 +251,18 @@ type GameInitializationProcessor
                                 logger.LogInformation("Fetching game #{Game}", id)
                                 do! initializeJob dbContext id
                                 // The play fetch stamps the version once it finishes
-                                do! refreshGameInfo dbContext id false
+                                do! refreshGameInfo dbContext id priority false
                             with ex ->
                                 jobTracker.CloseJob(id) |> ignore
                                 raise (Exception($"Error in fetching game {id}", ex))
 
-                            do! playFetchChannel.WriteAsync(id, stoppingToken)
+                            do! playFetchChannel.WriteAsync((id, priority), stoppingToken)
                         | InfoOnly ->
                             try
                                 try
                                     logger.LogInformation("Fetching info for game #{Game}", id)
                                     do! countFetchAttempt dbContext id
-                                    do! refreshGameInfo dbContext id true
+                                    do! refreshGameInfo dbContext id priority true
                                 with ex ->
                                     raise (Exception($"Error in fetching info for game {id}", ex))
                             finally
@@ -275,6 +275,14 @@ type GameInitializationProcessor
                     ()
         }
 
-    member this.Enqueue(id: int, kind: FetchKind) = jobQueue.Writer.TryWrite((id, kind)) |> ignore
+    /// <summary>
+    /// queues a game the idle processor picked, behind anything a visitor asked for
+    /// </summary>
+    member this.Enqueue(id: int, kind: FetchKind) =
+        jobQueue.Writer.TryWrite((id, kind, FetchPriority.Background)) |> ignore
 
-    member this.EnqueueFetch(id: int) = this.Enqueue(id, Full)
+    /// <summary>
+    /// queues a full fetch of a game a visitor asked for, whose BGG requests go before background ones
+    /// </summary>
+    member this.EnqueueFetch(id: int) =
+        jobQueue.Writer.TryWrite((id, Full, FetchPriority.UserRequested)) |> ignore
