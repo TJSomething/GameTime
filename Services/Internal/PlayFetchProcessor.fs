@@ -7,7 +7,6 @@ open System.Threading.Tasks
 open System.Xml.Linq
 
 open GameTime.Data
-open GameTime.Data.DbCache
 open GameTime.Data.Entities
 open GameTime.Services.Internal.PlayStats
 open GameTime.XmlUtils
@@ -227,12 +226,7 @@ type PlayFetchProcessor(
             let now = DateTime.Now
             
             let! percentileRows, playTimePercentileTable = PlayTimePercentileTableJob.Run(db, id, now)
-            do! addToCache
-                    db
-                    (PlayTimePercentileTableJob.GetCacheKey(id))
-                    PlayTimePercentileTableJob.STAT_VERSION
-                    (Some PlayTimePercentileTableJob.CACHE_TTL)
-                    playTimePercentileTable
+            do! DbCache.set db PlayTimePercentileTableJob.Cache id playTimePercentileTable
             
             if Seq.length percentileRows > 0 then
                 let! _ =

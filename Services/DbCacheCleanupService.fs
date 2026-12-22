@@ -4,7 +4,6 @@ open System
 open System.Threading
 open System.Threading.Tasks
 open GameTime.Data
-open GameTime.Data.DbCache
 open Microsoft.Extensions.DependencyInjection
 open Microsoft.Extensions.Hosting
 open Microsoft.Extensions.Logging
@@ -24,7 +23,7 @@ type DbCacheCleanupService(serviceProvider: IServiceProvider, logger: ILogger<Db
                     use scope = serviceProvider.CreateAsyncScope()
                     use dbContext = scope.ServiceProvider.GetRequiredService<DbContext>()
 
-                    let! deleted = purgeExpired dbContext
+                    let! deleted = DbCache.purgeExpired dbContext
                     logger.LogDebug("Deleted {Count} expired cache entries", deleted)
 
                     do! Task.Delay(DbCacheCleanupService.PURGE_INTERVAL, stoppingToken)

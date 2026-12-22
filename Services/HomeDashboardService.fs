@@ -5,7 +5,6 @@ open System.Threading
 open System.Threading.Channels
 open System.Threading.Tasks
 open GameTime.Data
-open GameTime.Data.DbCache
 open GameTime.Services.Internal
 open Microsoft.Extensions.DependencyInjection
 open Microsoft.Extensions.Hosting
@@ -16,19 +15,27 @@ type HomeDashboardService(serviceProvider: IServiceProvider, logger: ILogger<Hom
     
     let jobTrigger: unit Channel = Channel.CreateUnbounded()
     
-    static member REPORT_GAME_COUNT_KEY = "dashboard-report:game-count"
-    static member REPORT_RECENT_GAMES_KEY = "dashboard-report:recent-games"
-    static member REPORT_RANDOM_GAMES_KEY = "dashboard-report:random-games"
-    static member CACHE_VERSION = 2
+    // Neither expires: they're rewritten every REFRESH_DURATION_SECONDS
+    static member GameCountCache: DbCache.CacheEntry<unit, GameCountReport> =
+        { Key = fun () -> "dashboard-report:game-count"
+          Version = 2
+          Ttl = None }
+
+    static member ListCache: DbCache.CacheEntry<DashboardList, GameListReport> =
+        { Key =
+            function
+            | RecentGames -> "dashboard-report:recent-games"
+            | RandomGames -> "dashboard-report:random-games"
+            | MostPopularNow count -> $"dashboard-report:popular-now:players:{count}"
+          Version = 2
+          Ttl = None }
+
     static member REFRESH_DURATION_SECONDS = 60
     static member PLAYER_COUNT_MAX = 8
         
     [<Obsolete("This report has been removed but I'm keeping this key for reference.")>]
     static member getReportRecentTopGamesByPlayerCountKey (count: int) =
         $"dashboard-report:recent-most-played:players:{count}"
-        
-    static member getReportMostPopularNowByPlayerCountKey (count: int) =
-        $"dashboard-report:popular-now:players:{count}"
     
     /// <summary>
     /// triggers an update of the dashboard
@@ -86,40 +93,13 @@ type HomeDashboardService(serviceProvider: IServiceProvider, logger: ILogger<Hom
                     let! recentGames = queries.recentGames()
                     let! randomGames = queries.randomGames()
                     
-                    do!
-                        addToCache
-                            dbContext
-                            HomeDashboardService.REPORT_GAME_COUNT_KEY
-                            HomeDashboardService.CACHE_VERSION
-                            None
-                            gameCount
-                    
-                    do!
-                        addToCache
-                            dbContext
-                            HomeDashboardService.REPORT_RECENT_GAMES_KEY
-                            HomeDashboardService.CACHE_VERSION
-                            None
-                            recentGames
-                    
-                    do!
-                        addToCache
-                            dbContext
-                            HomeDashboardService.REPORT_RANDOM_GAMES_KEY
-                            HomeDashboardService.CACHE_VERSION
-                            None
-                            randomGames
+                    do! DbCache.set dbContext HomeDashboardService.GameCountCache () gameCount
+                    do! DbCache.set dbContext HomeDashboardService.ListCache RecentGames recentGames
+                    do! DbCache.set dbContext HomeDashboardService.ListCache RandomGames randomGames
                     
                     for playerCount in [1..HomeDashboardService.PLAYER_COUNT_MAX] do
                         let! games = queries.mostPopularNowByPlayerCount(playerCount)
-                        
-                        do!
-                            addToCache
-                                dbContext
-                                (HomeDashboardService.getReportMostPopularNowByPlayerCountKey(playerCount))
-                                HomeDashboardService.CACHE_VERSION
-                                None
-                                games
+                        do! DbCache.set dbContext HomeDashboardService.ListCache (MostPopularNow playerCount) games
                             
                     logger.LogDebug("Home refreshed")
                     

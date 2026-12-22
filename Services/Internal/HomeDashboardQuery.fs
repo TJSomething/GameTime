@@ -12,6 +12,12 @@ type GameListReport = { Games: Game seq }
 [<CLIMutable>]
 type GameCountReport = { Count: int64 }
 
+/// The home page's game lists, each cached as a GameListReport
+type DashboardList =
+    | RecentGames
+    | RandomGames
+    | MostPopularNow of playerCount: int
+
 type HomeDashboardQuery(dbContext: DbContext) =
     member this.gameCount () =
         task {

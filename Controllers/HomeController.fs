@@ -1,7 +1,6 @@
 ﻿namespace GameTime.Controllers
 
 open System.Collections.Generic
-open GameTime.Data.DbCache
 open GameTime.Services.Internal
 open GameTime.Views
 open Microsoft.AspNetCore.Http
@@ -16,34 +15,28 @@ type HomeController(dbContext: DbContext, config: AppConfig, logger: ILogger<Hom
     member this.Index() =
         task {
             let! gameCount =
-                getOrCreateFromCache
+                DbCache.getOrCreate
                     dbContext
-                    HomeDashboardService.REPORT_GAME_COUNT_KEY
-                    HomeDashboardService.CACHE_VERSION
-                    None
+                    HomeDashboardService.GameCountCache
+                    ()
                     (fun () -> HomeDashboardQuery(dbContext).gameCount())
             
-            let keys =
-                seq {
-                    yield HomeDashboardService.REPORT_RECENT_GAMES_KEY
-                    yield HomeDashboardService.REPORT_RANDOM_GAMES_KEY
-                    
-                    for playerCount in [1..HomeDashboardService.PLAYER_COUNT_MAX] do
-                        yield (HomeDashboardService.getReportMostPopularNowByPlayerCountKey(playerCount))
-                }
-                |> Seq.toList
+            let lists =
+                [ RecentGames
+                  RandomGames
+                  for playerCount in [1..HomeDashboardService.PLAYER_COUNT_MAX] do
+                      MostPopularNow playerCount ]
 
-            let! results = bulkGetFromCache dbContext keys HomeDashboardService.CACHE_VERSION
+            let! results = DbCache.getMany dbContext HomeDashboardService.ListCache lists
 
             try 
-                let recentGames = results[HomeDashboardService.REPORT_RECENT_GAMES_KEY]
-                let randomGames = results[HomeDashboardService.REPORT_RANDOM_GAMES_KEY]
+                let recentGames = results[RecentGames]
+                let randomGames = results[RandomGames]
 
                 let mutable mostPopularNow = Map.empty
 
                 for playerCount in [1..HomeDashboardService.PLAYER_COUNT_MAX] do
-                    let key = HomeDashboardService.getReportMostPopularNowByPlayerCountKey(playerCount)
-                    mostPopularNow <- mostPopularNow.Add(playerCount, results[key].Games)
+                    mostPopularNow <- mostPopularNow.Add(playerCount, results[MostPopularNow playerCount].Games)
                 
                 return
                     Results.Content(

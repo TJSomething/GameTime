@@ -223,10 +223,11 @@ type PlayTimePercentileTableJob
             return (percentileRows, cacheEntry)
         }
     
-    static member STAT_VERSION = 2
-    /// how long a game's cached stats live in DbCache without being rewritten
-    static member CACHE_TTL = TimeSpan.FromDays 30.0
-    static member GetCacheKey (id: int) = $"game-stats-{id}"
+    /// A game's stats by game ID: rebuilt when its plays are fetched, or when it's viewed after 30 days without one
+    static member Cache: DbCache.CacheEntry<int, CachedGamePlayTimeStats> =
+        { Key = fun id -> $"game-stats-{id}"
+          Version = 2
+          Ttl = Some(TimeSpan.FromDays 30.0) }
     
     member this.InitializeFromDb() =
         task {

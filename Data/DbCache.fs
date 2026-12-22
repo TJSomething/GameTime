@@ -1,6 +1,12 @@
+/// <summary>
+/// values kept in the CacheItem table, each described by a CacheEntry: how its key is built, its format version and
+/// how long it lives
+/// </summary>
+[<RequireQualifiedAccess>]
 module GameTime.Data.DbCache
 
 open System
+open System.IO
 open System.Threading.Tasks
 open Microsoft.Data.Sqlite
 open Nerdbank.MessagePack
@@ -9,25 +15,62 @@ open PolyType.ReflectionProvider
 
 open GameTime.Data.Entities
 
+/// <summary>
+/// one kind of cached value. Define it once, next to the code that owns it, so every read and write of that kind
+/// agrees on its key, version and lifetime.
+/// </summary>
+type CacheEntry<'K, 'T> =
+    { /// The CacheItem.Id for a key; it must never collide with another entry's
+      Key: 'K -> string
+      /// Bump when 'T changes shape: rows of another version read as missing
+      Version: int
+      /// How long a value lives after it's written; None never expires
+      Ttl: TimeSpan option }
+
 let appMessagePackSerializer = MessagePackSerializer().WithAssumedDateTimeKind(DateTimeKind.Utc)
 
 /// the current time as CacheItem.ExpiresAt counts it: unix seconds, UTC
 let nowUnixSeconds () = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
 
 /// <summary>
-/// stores newItem under key and version; with a ttl, reads treat it as missing once the ttl has passed, and
-/// purgeExpired deletes it
+/// reads the live rows for the given IDs and version, passing each ID and its data to handle. Public only because the
+/// inline functions below use it; call those instead.
 /// </summary>
-let inline addToCache<'T> (dbContext: DbContext) key version (ttl: TimeSpan option) (newItem: 'T)=
+let readRows (dbContext: DbContext) (ids: string list) (version: int) (handle: string -> Stream -> unit) =
     task {
-        // In read-only mode, values are computed on every request instead of stored
+        if not ids.IsEmpty then
+            use command = dbContext.GetConnection().CreateCommand()
+
+            let idParams = ids |> List.mapi (fun i _ -> $"$id{i}") |> String.concat ","
+
+            command.CommandText <-
+                $"""
+                    select Id, Data
+                    from CacheItem
+                    where Id in ({idParams}) and Version = $version
+                      and (ExpiresAt is null or ExpiresAt > $now)
+                """
+
+            ids |> List.iteri (fun i id -> command.Parameters.AddWithValue($"$id{i}", id) |> ignore)
+            command.Parameters.AddWithValue("$version", version) |> ignore
+            command.Parameters.AddWithValue("$now", nowUnixSeconds ()) |> ignore
+
+            use! reader = command.ExecuteReaderAsync()
+
+            while reader.Read() do
+                use stream = reader.GetStream(1)
+                handle (reader.GetString(0)) stream
+    }
+
+/// <summary>
+/// stores serialized data under an ID, replacing what was there; in read-only mode it stores nothing, so values are
+/// computed on every request instead. Public only because the inline functions below use it; call those instead.
+/// </summary>
+let writeRow (dbContext: DbContext) (id: string) (version: int) (ttl: TimeSpan option) (data: byte array) =
+    task {
         if not dbContext.IsReadOnly then
-            let typeShape = ReflectionTypeShapeProvider.Default.GetTypeShapeOrThrow<'T>()
-            PreserveRecordFields<'T>
-            let value = appMessagePackSerializer.Serialize(&newItem, typeShape)
-        
             let conn = dbContext.GetConnection()
-        
+
             use command = conn.CreateCommand()
             command.CommandText <-
                 """
@@ -37,102 +80,80 @@ let inline addToCache<'T> (dbContext: DbContext) key version (ttl: TimeSpan opti
 
                     select last_insert_rowid();
                 """
-        
-            command.Parameters.AddWithValue("$id", key) |> ignore
-            command.Parameters.AddWithValue("$version", version) |> ignore
-            command.Parameters.AddWithValue("$length", value.Length) |> ignore
-            
+
             let expiresAt: obj =
                 match ttl with
                 | Some t -> DateTimeOffset.UtcNow.Add(t).ToUnixTimeSeconds()
                 | None -> DBNull.Value
+
+            command.Parameters.AddWithValue("$id", id) |> ignore
+            command.Parameters.AddWithValue("$version", version) |> ignore
+            command.Parameters.AddWithValue("$length", data.Length) |> ignore
             command.Parameters.AddWithValue("$expiresAt", expiresAt) |> ignore
-        
+
             let! rowidBox = command.ExecuteScalarAsync()
             let rowid = rowidBox |> Convert.ToInt64
-        
+
             use writeStream = new SqliteBlob(conn, "CacheItem", "Data", rowid)
-            do! writeStream.WriteAsync(value)
+            do! writeStream.WriteAsync(data)
     }
 
-let inline getOrCreateFromCache<'T> (dbContext: DbContext) (key: string) (version: int) (ttl: TimeSpan option) (value: unit -> Task<'T>) =
+/// <summary>
+/// the cached values for the keys that have one, by key; missing, expired and other-version values are left out
+/// </summary>
+let inline getMany<'K, 'T when 'K: comparison> (dbContext: DbContext) (entry: CacheEntry<'K, 'T>) (keys: 'K list) =
     task {
-        let conn = dbContext.GetConnection()
-        
-        use command = conn.CreateCommand()
-        command.CommandText <-
-            """
-                select Id, Version, Data
-                from CacheItem
-                where Id = $id and Version = $version
-                  and (ExpiresAt is null or ExpiresAt > $now)
-            """
-        
-        command.Parameters.AddWithValue("$id", key) |> ignore
-        command.Parameters.AddWithValue("$version", version) |> ignore
-        command.Parameters.AddWithValue("$now", nowUnixSeconds ()) |> ignore
-        
-        use! reader = command.ExecuteReaderAsync()
-        
         let typeShape = ReflectionTypeShapeProvider.Default.GetTypeShapeOrThrow<'T>()
         PreserveRecordFields<'T>
-        
-        let mutable item = None
-        
-        while reader.Read() do
-            use readStream = reader.GetStream(2)
-            item <- appMessagePackSerializer.Deserialize<'T>(readStream, typeShape) |> Some
-        
-        match item with
-        | Some i ->
-            return i
+
+        let keysById = keys |> List.map (fun k -> entry.Key k, k) |> Map.ofList
+        let mutable values = Map.empty
+
+        do!
+            readRows dbContext (keysById |> Map.keys |> List.ofSeq) entry.Version (fun id stream ->
+                let value = appMessagePackSerializer.Deserialize<'T>(stream, typeShape)
+                values <- values.Add(keysById[id], value))
+
+        return values
+    }
+
+/// <summary>
+/// the cached value for the key, or None if it's missing, expired or another version
+/// </summary>
+let inline tryGet<'K, 'T when 'K: comparison> (dbContext: DbContext) (entry: CacheEntry<'K, 'T>) (key: 'K) =
+    task {
+        let! values = getMany dbContext entry [ key ]
+        return values.TryFind key
+    }
+
+/// <summary>
+/// stores the value for the key; it reads as missing once the entry's ttl has passed, and purgeExpired deletes it
+/// </summary>
+let inline set<'K, 'T> (dbContext: DbContext) (entry: CacheEntry<'K, 'T>) (key: 'K) (value: 'T) =
+    task {
+        let typeShape = ReflectionTypeShapeProvider.Default.GetTypeShapeOrThrow<'T>()
+        PreserveRecordFields<'T>
+        let data = appMessagePackSerializer.Serialize(&value, typeShape)
+
+        do! writeRow dbContext (entry.Key key) entry.Version entry.Ttl data
+    }
+
+/// <summary>
+/// the cached value for the key, or else the one create makes, which is stored for next time
+/// </summary>
+let inline getOrCreate<'K, 'T when 'K: comparison>
+    (dbContext: DbContext)
+    (entry: CacheEntry<'K, 'T>)
+    (key: 'K)
+    (create: unit -> Task<'T>)
+    =
+    task {
+        match! tryGet dbContext entry key with
+        | Some value -> return value
         | None ->
-            let! newItem = value()
-            do! addToCache dbContext key version ttl newItem
-            
-            return newItem
-    }
-
-let inline bulkGetFromCache<'T> (dbContext: DbContext) (keys: string list) (version: int) =
-    task {
-        let conn = dbContext.GetConnection()
-        
-        use command = conn.CreateCommand()
-        
-        let idParams =
-            keys
-            |> List.mapi (fun i _ -> $"$id{i}")
-            |> fun s -> String.Join(",", s)
-        
-        command.CommandText <-
-            $"""
-                select Id, Version, Data
-                from CacheItem
-                where Id in ({idParams}) and Version = $version
-                  and (ExpiresAt is null or ExpiresAt > $now)
-            """
-        
-        keys
-        |> List.iteri (fun i key ->
-            command.Parameters.AddWithValue($"$id{i}", key) |> ignore)
-                       
-        command.Parameters.AddWithValue("$version", version) |> ignore
-        command.Parameters.AddWithValue("$now", nowUnixSeconds ()) |> ignore
-        
-        let typeShape = ReflectionTypeShapeProvider.Default.GetTypeShapeOrThrow<'T>()
-        PreserveRecordFields<'T>
-        
-        use! reader = command.ExecuteReaderAsync()
-        
-        let mutable items = Map.empty
-        
-        while reader.Read() do
-            let id = reader.GetString(0)
-            use readStream = reader.GetStream(2)
-            let item = appMessagePackSerializer.Deserialize<'T>(readStream, typeShape)
-            items <- items.Add(id, item)
-            
-        return items
+            let! value = create ()
+            do! set dbContext entry key value
+            return value
     }
 
 /// <summary>
@@ -149,8 +170,8 @@ let purgeExpired (dbContext: DbContext) =
                     delete from CacheItem
                     where ExpiresAt <= $now
                 """
-            
+
             command.Parameters.AddWithValue("$now", nowUnixSeconds ()) |> ignore
-            
+
             return! command.ExecuteNonQueryAsync()
     }

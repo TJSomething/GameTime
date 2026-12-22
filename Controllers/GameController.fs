@@ -10,7 +10,6 @@ open Microsoft.AspNetCore.Http
 open Dapper.FSharp.SQLite
 
 open GameTime.Data
-open GameTime.Data.DbCache
 open GameTime.Data.Entities
 open GameTime.Services
 open GameTime.Services.Internal.PlayStats
@@ -18,19 +17,17 @@ open GameTime.Services.Internal.PlayStats
 type GameController(dbContext: DbContext, gameFetcher: GameFetcherService, config: AppConfig) =
     let getOrMakeGameStats (db: DbContext) (id: int) (gameModifiedDateTime: DateTime) =
         task {
-            let key = PlayTimePercentileTableJob.GetCacheKey(id)
-            let version = PlayTimePercentileTableJob.STAT_VERSION
             let create () =
                 task {
                     let! _, table = PlayTimePercentileTableJob.Run(db, id, gameModifiedDateTime)
                     return table
                 }
-            let! cached = getOrCreateFromCache dbContext key version (Some PlayTimePercentileTableJob.CACHE_TTL) create
+            let! cached = DbCache.getOrCreate dbContext PlayTimePercentileTableJob.Cache id create
 
             // Reset cache entry if we have newer data
             if cached.ModifiedAt < gameModifiedDateTime then
                 let! newStats = create ()
-                do! addToCache dbContext key version (Some PlayTimePercentileTableJob.CACHE_TTL) newStats
+                do! DbCache.set dbContext PlayTimePercentileTableJob.Cache id newStats
                 return newStats
             else
                 return cached

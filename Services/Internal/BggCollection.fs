@@ -2,6 +2,7 @@ namespace GameTime.Services.Internal
 
 open System
 open System.Xml.Linq
+open GameTime.Data
 
 /// <summary>
 /// the games a BGG user owns, as DbCache keeps it
@@ -13,10 +14,13 @@ type CachedCollection =
       GameIds: int array }
 
 module BggCollection =
-    /// Bump when CachedCollection changes shape
-    let CACHE_VERSION = 1
-    let CACHE_TTL = TimeSpan.FromHours 24.0
     let MAX_USERNAME_LENGTH = 64
+
+    /// A user's owned games by username. BGG usernames aren't case-sensitive, so neither is the key.
+    let Cache: DbCache.CacheEntry<string, CachedCollection> =
+        { Key = fun username -> $"bgg-collection:{username.ToLowerInvariant()}"
+          Version = 1
+          Ttl = Some(TimeSpan.FromHours 24.0) }
 
     /// <summary>
     /// trims a username from the form, or None if it's blank or too long to be one
@@ -25,9 +29,6 @@ module BggCollection =
         match raw |> Option.ofObj |> Option.map _.Trim() with
         | Some u when u <> "" && u.Length <= MAX_USERNAME_LENGTH -> Some u
         | _ -> None
-
-    /// BGG usernames aren't case-sensitive, so neither is the key
-    let cacheKey (username: string) = $"bgg-collection:{username.ToLowerInvariant()}"
 
     /// <summary>
     /// the BGG URL for the user's owned games: board games and expansions, brief, without stats

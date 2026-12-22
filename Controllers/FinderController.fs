@@ -2,7 +2,6 @@ namespace GameTime.Controllers
 
 open System
 open GameTime.Data
-open GameTime.Data.DbCache
 open GameTime.Services
 open GameTime.Services.Internal
 open GameTime.Views
@@ -59,10 +58,9 @@ type FinderController(dbContext: DbContext, gameFetcher: GameFetcherService, con
             match query.Collection with
             | None -> return NoCollection, Some None
             | Some username ->
-                let key = BggCollection.cacheKey username
-                let! cached = bulkGetFromCache<CachedCollection> dbContext [ key ] BggCollection.CACHE_VERSION
+                let! cached = DbCache.tryGet dbContext BggCollection.Cache username
 
-                match cached.TryFind key with
+                match cached with
                 | Some c when not c.Found -> return CollectionNotFound username, None
                 | Some c when c.GameIds.Length = 0 -> return CollectionLoaded(username, 0, 0), None
                 | Some c ->

@@ -10,7 +10,6 @@ open Microsoft.Extensions.DependencyInjection
 open Microsoft.Extensions.Logging
 
 open GameTime.Data
-open GameTime.Data.DbCache
 
 // This can't be opened before Data or the app crashes (see GameFinderQuery)
 open Dapper
@@ -39,13 +38,7 @@ type CollectionFetchProcessor
             use scope = serviceProvider.CreateAsyncScope()
             use dbContext = scope.ServiceProvider.GetRequiredService<DbContext>()
 
-            do!
-                addToCache
-                    dbContext
-                    (BggCollection.cacheKey username)
-                    BggCollection.CACHE_VERSION
-                    (Some BggCollection.CACHE_TTL)
-                    collection
+            do! DbCache.set dbContext BggCollection.Cache username collection
 
             if collection.GameIds.Length > 0 then
                 // language=sql
@@ -82,7 +75,7 @@ type CollectionFetchProcessor
                 try
                     let! username = queue.Reader.ReadAsync(stoppingToken)
                     do! tryFetchCollection username
-                    lock pending (fun () -> pending.Remove(BggCollection.cacheKey username) |> ignore)
+                    lock pending (fun () -> pending.Remove(BggCollection.Cache.Key username) |> ignore)
                 with :? OperationCanceledException ->
                     ()
         }
@@ -92,5 +85,5 @@ type CollectionFetchProcessor
     /// </summary>
     /// <param name="username">a BGG username, as BggCollection.normalizeUsername returns it</param>
     member this.Enqueue(username: string) =
-        if lock pending (fun () -> pending.Add(BggCollection.cacheKey username)) then
+        if lock pending (fun () -> pending.Add(BggCollection.Cache.Key username)) then
             queue.Writer.TryWrite(username) |> ignore
