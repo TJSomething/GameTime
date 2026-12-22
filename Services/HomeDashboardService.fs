@@ -91,6 +91,7 @@ type HomeDashboardService(serviceProvider: IServiceProvider, logger: ILogger<Hom
                             dbContext
                             HomeDashboardService.REPORT_GAME_COUNT_KEY
                             HomeDashboardService.CACHE_VERSION
+                            None
                             gameCount
                     
                     do!
@@ -98,6 +99,7 @@ type HomeDashboardService(serviceProvider: IServiceProvider, logger: ILogger<Hom
                             dbContext
                             HomeDashboardService.REPORT_RECENT_GAMES_KEY
                             HomeDashboardService.CACHE_VERSION
+                            None
                             recentGames
                     
                     do!
@@ -105,6 +107,7 @@ type HomeDashboardService(serviceProvider: IServiceProvider, logger: ILogger<Hom
                             dbContext
                             HomeDashboardService.REPORT_RANDOM_GAMES_KEY
                             HomeDashboardService.CACHE_VERSION
+                            None
                             randomGames
                     
                     for playerCount in [1..HomeDashboardService.PLAYER_COUNT_MAX] do
@@ -115,6 +118,7 @@ type HomeDashboardService(serviceProvider: IServiceProvider, logger: ILogger<Hom
                                 dbContext
                                 (HomeDashboardService.getReportMostPopularNowByPlayerCountKey(playerCount))
                                 HomeDashboardService.CACHE_VERSION
+                                None
                                 games
                             
                     logger.LogDebug("Home refreshed")

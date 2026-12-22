@@ -20,6 +20,7 @@ type HomeController(dbContext: DbContext, config: AppConfig, logger: ILogger<Hom
                     dbContext
                     HomeDashboardService.REPORT_GAME_COUNT_KEY
                     HomeDashboardService.CACHE_VERSION
+                    None
                     (fun () -> HomeDashboardQuery(dbContext).gameCount())
             
             let keys =

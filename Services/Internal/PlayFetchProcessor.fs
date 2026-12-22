@@ -231,6 +231,7 @@ type PlayFetchProcessor(
                     db
                     (PlayTimePercentileTableJob.GetCacheKey(id))
                     PlayTimePercentileTableJob.STAT_VERSION
+                    (Some PlayTimePercentileTableJob.CACHE_TTL)
                     playTimePercentileTable
             
             if Seq.length percentileRows > 0 then

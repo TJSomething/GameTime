@@ -10,8 +10,15 @@ open PolyType.ReflectionProvider
 open GameTime.Data.Entities
 
 let appMessagePackSerializer = MessagePackSerializer().WithAssumedDateTimeKind(DateTimeKind.Utc)
-        
-let inline addToCache<'T> (dbContext: DbContext) key version (newItem: 'T)=
+
+/// the current time as CacheItem.ExpiresAt counts it: unix seconds, UTC
+let nowUnixSeconds () = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+
+/// <summary>
+/// stores newItem under key and version; with a ttl, reads treat it as missing once the ttl has passed, and
+/// purgeExpired deletes it
+/// </summary>
+let inline addToCache<'T> (dbContext: DbContext) key version (ttl: TimeSpan option) (newItem: 'T)=
     task {
         // In read-only mode, values are computed on every request instead of stored
         if not dbContext.IsReadOnly then
@@ -25,8 +32,8 @@ let inline addToCache<'T> (dbContext: DbContext) key version (newItem: 'T)=
             command.CommandText <-
                 """
                     insert or replace into CacheItem
-                    (Id, Version, Data)
-                    values ($id, $version, zeroblob($length));
+                    (Id, Version, Data, ExpiresAt)
+                    values ($id, $version, zeroblob($length), $expiresAt);
 
                     select last_insert_rowid();
                 """
@@ -34,6 +41,12 @@ let inline addToCache<'T> (dbContext: DbContext) key version (newItem: 'T)=
             command.Parameters.AddWithValue("$id", key) |> ignore
             command.Parameters.AddWithValue("$version", version) |> ignore
             command.Parameters.AddWithValue("$length", value.Length) |> ignore
+            
+            let expiresAt: obj =
+                match ttl with
+                | Some t -> DateTimeOffset.UtcNow.Add(t).ToUnixTimeSeconds()
+                | None -> DBNull.Value
+            command.Parameters.AddWithValue("$expiresAt", expiresAt) |> ignore
         
             let! rowidBox = command.ExecuteScalarAsync()
             let rowid = rowidBox |> Convert.ToInt64
@@ -42,7 +55,7 @@ let inline addToCache<'T> (dbContext: DbContext) key version (newItem: 'T)=
             do! writeStream.WriteAsync(value)
     }
 
-let inline getOrCreateFromCache<'T> (dbContext: DbContext) (key: string) (version: int) (value: unit -> Task<'T>) =
+let inline getOrCreateFromCache<'T> (dbContext: DbContext) (key: string) (version: int) (ttl: TimeSpan option) (value: unit -> Task<'T>) =
     task {
         let conn = dbContext.GetConnection()
         
@@ -52,10 +65,12 @@ let inline getOrCreateFromCache<'T> (dbContext: DbContext) (key: string) (versio
                 select Id, Version, Data
                 from CacheItem
                 where Id = $id and Version = $version
+                  and (ExpiresAt is null or ExpiresAt > $now)
             """
         
         command.Parameters.AddWithValue("$id", key) |> ignore
         command.Parameters.AddWithValue("$version", version) |> ignore
+        command.Parameters.AddWithValue("$now", nowUnixSeconds ()) |> ignore
         
         use! reader = command.ExecuteReaderAsync()
         
@@ -73,7 +88,7 @@ let inline getOrCreateFromCache<'T> (dbContext: DbContext) (key: string) (versio
             return i
         | None ->
             let! newItem = value()
-            do! addToCache dbContext key version newItem
+            do! addToCache dbContext key version ttl newItem
             
             return newItem
     }
@@ -94,6 +109,7 @@ let inline bulkGetFromCache<'T> (dbContext: DbContext) (keys: string list) (vers
                 select Id, Version, Data
                 from CacheItem
                 where Id in ({idParams}) and Version = $version
+                  and (ExpiresAt is null or ExpiresAt > $now)
             """
         
         keys
@@ -101,6 +117,7 @@ let inline bulkGetFromCache<'T> (dbContext: DbContext) (keys: string list) (vers
             command.Parameters.AddWithValue($"$id{i}", key) |> ignore)
                        
         command.Parameters.AddWithValue("$version", version) |> ignore
+        command.Parameters.AddWithValue("$now", nowUnixSeconds ()) |> ignore
         
         let typeShape = ReflectionTypeShapeProvider.Default.GetTypeShapeOrThrow<'T>()
         PreserveRecordFields<'T>
@@ -116,4 +133,24 @@ let inline bulkGetFromCache<'T> (dbContext: DbContext) (keys: string list) (vers
             items <- items.Add(id, item)
             
         return items
+    }
+
+/// <summary>
+/// deletes the entries whose ttl has passed and returns how many it deleted; in read-only mode it deletes nothing
+/// </summary>
+let purgeExpired (dbContext: DbContext) =
+    task {
+        if dbContext.IsReadOnly then
+            return 0
+        else
+            use command = dbContext.GetConnection().CreateCommand()
+            command.CommandText <-
+                """
+                    delete from CacheItem
+                    where ExpiresAt <= $now
+                """
+            
+            command.Parameters.AddWithValue("$now", nowUnixSeconds ()) |> ignore
+            
+            return! command.ExecuteNonQueryAsync()
     }

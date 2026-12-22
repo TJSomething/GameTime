@@ -42,6 +42,7 @@
         <Compile Include="Data\Migrations\Migrate16.fs" />
         <Compile Include="Data\Migrations\Migrate17.fs" />
         <Compile Include="Data\Migrations\Migrate18.fs" />
+        <Compile Include="Data\Migrations\Migrate19.fs" />
         <Compile Include="Data\MigrationRunner.fs" />
         <Compile Include="Data\DbContext.fs" />
         <Compile Include="Data\DbCache.fs" />
@@ -55,6 +56,7 @@
         <Compile Include="Services\Internal\HomeDashboardQuery.fs" />
         <Compile Include="Services\Internal\GameFinderQuery.fs" />
         <Compile Include="Services\HomeDashboardService.fs" />
+        <Compile Include="Services\DbCacheCleanupService.fs" />
         <Compile Include="Services\GameFetcherService.fs" />
         <Compile Include="Services\Identity\AppUserStore.fs" />
         <Compile Include="Services\Identity\AppRoleStore.fs" />

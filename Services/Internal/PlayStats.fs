@@ -224,6 +224,8 @@ type PlayTimePercentileTableJob
         }
     
     static member STAT_VERSION = 2
+    /// how long a game's cached stats live in DbCache without being rewritten
+    static member CACHE_TTL = TimeSpan.FromDays 30.0
     static member GetCacheKey (id: int) = $"game-stats-{id}"
     
     member this.InitializeFromDb() =

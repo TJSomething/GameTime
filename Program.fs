@@ -113,6 +113,7 @@ module Program =
             builder.Services.AddHostedService<HomeDashboardService>(_.GetRequiredService<HomeDashboardService>())
             builder.Services.AddHostedService<GameFetcherService>(_.GetRequiredService<GameFetcherService>())
             builder.Services.AddHostedService<ReportProcessor>(_.GetRequiredService<ReportProcessor>()) |> ignore
+            builder.Services.AddHostedService<DbCacheCleanupService>() |> ignore
             
         builder.Services.AddSingleton<AppMetricsService>()
         builder.Services.AddHostedService<AppMetricsService>(_.GetRequiredService<AppMetricsService>())

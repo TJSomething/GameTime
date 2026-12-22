@@ -25,12 +25,12 @@ type GameController(dbContext: DbContext, gameFetcher: GameFetcherService, confi
                     let! _, table = PlayTimePercentileTableJob.Run(db, id, gameModifiedDateTime)
                     return table
                 }
-            let! cached = getOrCreateFromCache dbContext key version create
+            let! cached = getOrCreateFromCache dbContext key version (Some PlayTimePercentileTableJob.CACHE_TTL) create
 
             // Reset cache entry if we have newer data
             if cached.ModifiedAt < gameModifiedDateTime then
                 let! newStats = create ()
-                do! addToCache dbContext key version newStats
+                do! addToCache dbContext key version (Some PlayTimePercentileTableJob.CACHE_TTL) newStats
                 return newStats
             else
                 return cached

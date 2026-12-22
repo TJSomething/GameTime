@@ -92,7 +92,9 @@ type Migration =
 type CacheItem =
     { Id: string
       Version: int
-      Data: byte array }
+      Data: byte array
+      /// unix seconds, UTC; None never expires
+      ExpiresAt: int64 option }
 
 type Report =
     { Id: Guid
