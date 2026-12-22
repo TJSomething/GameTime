@@ -6,6 +6,8 @@
     // Shows Pico's spinner without moving the results (see FinderView)
     const status = document.getElementById("results-status");
     const pathBase = document.currentScript?.getAttribute("data-path-base") ?? "";
+    // Submits the username (see FinderView)
+    const apply = document.getElementById("finder-collection-apply");
 
     if (!(form instanceof HTMLFormElement) || !(results instanceof HTMLDivElement) || !status) return;
 
@@ -44,7 +46,12 @@
     // Dims the results while the form describes another search: one coming, one that can't run until a field is
     // fixed, or a username not searched yet
     const markStale = () => {
-        results.classList.toggle("stale", formParams().toString() !== shownParams);
+        const params = formParams();
+        results.classList.toggle("stale", params.toString() !== shownParams);
+        // Fills in Apply while the username typed isn't the one searched, so it's clear what to press
+        const username = (/** @type {URLSearchParams} */ p) => (p.get("collection") ?? "").trim();
+        const pending = username(params) !== username(new URLSearchParams(shownParams));
+        apply?.classList.toggle("outline", !pending);
     };
 
     const setBusy = (/** @type {boolean} */ busy) => {

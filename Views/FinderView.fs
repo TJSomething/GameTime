@@ -243,24 +243,34 @@ type FinderView =
                       input [ _type "checkbox"; _name "expansions"; _value "on"; if query.IncludeExpansions then _checked ]
                       str "Include expansions"
                   ]
-                  label [] [
-                      str "Only games owned by"
-                      // find.js searches when this changes rather than on each keystroke, so a half-typed name
-                      // doesn't fetch someone else's collection
+                  label [ _for "finder-collection" ] [ str "Only games owned by" ]
+                  // find.js searches when this is submitted rather than on each keystroke, so a half-typed name
+                  // doesn't fetch someone else's collection. The button says so, and find.js fills it in while
+                  // there's a name to apply.
+                  div [ attr "role" "group" ] [
                       input [ _type "text"
+                              _id "finder-collection"
                               _name "collection"
                               _placeholder "BoardGameGeek username (optional)"
                               _maxlength (string BggCollection.MAX_USERNAME_LENGTH)
                               _autocomplete "off"
                               attr "spellcheck" "false"
+                              attr "aria-describedby" "finder-collection-help"
                               _value (query.Collection |> Option.defaultValue "") ]
+                      button [ _type "submit"; _id "finder-collection-apply"; _class "outline" ] [ str "Apply" ]
                   ]
+                  small [ _id "finder-collection-help" ] [ str "Press Enter or Apply to filter by this collection." ]
                   noscript [] [ button [ _type "submit" ] [ str "Search" ] ]
               ]
-              // find.js marks the results stale while the form describes another search than the one they're for
+              // Pico only styles helper text that follows an input, so the username's hint after its group gets the
+              // same here: tucked under the field and set apart from the results below. find.js marks the results
+              // stale while the form describes another search than the one they're for.
               style [] [
                   rawText
-                      "#results { transition: opacity 0.15s, filter 0.15s }
+                      "#finder [role=group] + small { display: block; margin-top: calc(var(--pico-spacing) * -0.75);
+                                                       color: var(--pico-muted-color) }
+                       #finder { margin-bottom: calc(var(--pico-spacing) * 2) }
+                       #results { transition: opacity 0.15s, filter 0.15s }
                        #results.stale { opacity: 0.45; filter: grayscale(1) }
                        @media (prefers-reduced-motion: reduce) { #results { transition: none } }"
               ]
