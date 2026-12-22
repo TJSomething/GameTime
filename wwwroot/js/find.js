@@ -8,6 +8,8 @@
     const pathBase = document.currentScript?.getAttribute("data-path-base") ?? "";
     // Submits the username (see FinderView)
     const apply = document.getElementById("finder-collection-apply");
+    // Empties the username and searches all games again (see FinderView)
+    const clear = document.getElementById("finder-collection-clear");
 
     if (!(form instanceof HTMLFormElement) || !(results instanceof HTMLDivElement) || !status) return;
 
@@ -52,6 +54,7 @@
         const username = (/** @type {URLSearchParams} */ p) => (p.get("collection") ?? "").trim();
         const pending = username(params) !== username(new URLSearchParams(shownParams));
         apply?.classList.toggle("outline", !pending);
+        if (clear) clear.hidden = username(params) === "";
     };
 
     const setBusy = (/** @type {boolean} */ busy) => {
@@ -117,12 +120,29 @@
         markStale();
         schedule();
     });
-    form.addEventListener("submit", (e) => {
-        e.preventDefault();
+    const searchNow = () => {
         clearTimeout(debounceTimer);
         debounceTimer = undefined;
         update();
+    };
+
+    form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        searchNow();
     });
+
+    clear?.addEventListener("click", () => {
+        const field = form.elements.namedItem("collection");
+        if (!(field instanceof HTMLInputElement)) return;
+        field.value = "";
+        // The button hides itself now; keep typing where the name was
+        field.focus();
+        markStale();
+        searchNow();
+    });
+
+    // Shows Clear if the page loaded with a username
+    markStale();
 
     // The page itself may have loaded with a collection still being fetched
     pollIfPending();

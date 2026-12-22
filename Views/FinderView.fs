@@ -257,6 +257,10 @@ type FinderView =
                               attr "spellcheck" "false"
                               attr "aria-describedby" "finder-collection-help"
                               _value (query.Collection |> Option.defaultValue "") ]
+                      // Only find.js can clear the field, so it shows this while there's a name to clear
+                      button [ _type "button"; _id "finder-collection-clear"; _class "secondary outline"; _hidden ] [
+                          str "Clear"
+                      ]
                       button [ _type "submit"; _id "finder-collection-apply"; _class "outline" ] [ str "Apply" ]
                   ]
                   small [ _id "finder-collection-help" ] [ str "Press Enter or Apply to filter by this collection." ]
