@@ -1,5 +1,6 @@
 namespace GameTime.Services.Internal
 
+open System.Text.Json
 open GameTime.Data
 open GameTime.Data.Entities
 
@@ -75,9 +76,30 @@ type GameFinderQuery(dbContext: DbContext) =
     static member MIN_PLAYS = 20
     static member MAX_RESULTS = 100
 
+    /// <summary>
+    /// counts the games of a collection that GameTime hasn't finished fetching, so the finder can't show them yet
+    /// </summary>
+    member this.CountNotLoaded(gameIds: int array) =
+        // language=sql
+        dbContext.GetConnection().ExecuteScalarAsync<int>(
+            """
+SELECT COUNT(*)
+FROM json_each(@Ids) j
+WHERE NOT EXISTS (SELECT 1 FROM Game g WHERE g.Id = j.value AND g.UpdateFinishedAt IS NOT NULL)
+            """,
+            {| Ids = JsonSerializer.Serialize(gameIds) |})
+
+    /// <param name="collectionIds">when given, only these games: a user's collection</param>
     member this.Search
-        (playerCount: int, percentile: int, minTime: int, maxTime: int, sort: GameFinderSort, includeExpansions: bool)
-        =
+        (
+            playerCount: int,
+            percentile: int,
+            minTime: int,
+            maxTime: int,
+            sort: GameFinderSort,
+            includeExpansions: bool,
+            collectionIds: int array option
+        ) =
         task {
             let conn = dbContext.GetConnection()
 
@@ -93,6 +115,7 @@ WITH candidates AS MATERIALIZED (
     WHERE PlayerCount = @PlayerCount
       AND Percentile = @Percentile
       AND PlayTime BETWEEN @MinTime AND @MaxTime
+      AND (@CollectionIds IS NULL OR GameId IN (SELECT value FROM json_each(@CollectionIds)))
     ORDER BY GameId),
 -- Votes may contain duplicate rows per player count; keep the one with the most votes. SQLite takes bare columns
 -- from the row that supplied MAX(). One contiguous range of the Migrate14 index, instead of a lookup per game.
@@ -158,7 +181,12 @@ LIMIT @MaxResults
                        MinPlays = GameFinderQuery.MIN_PLAYS
                        RecentMonths = GameFinderQuery.RECENT_MONTHS
                        MaxResults = GameFinderQuery.MAX_RESULTS
-                       IncludeExpansions = includeExpansions |})
+                       IncludeExpansions = includeExpansions
+                       // A JSON array, or null for no collection filter
+                       CollectionIds =
+                           match collectionIds with
+                           | Some ids -> JsonSerializer.Serialize(ids)
+                           | None -> null |})
             PreserveRecordFields<GameFinderResult>
 
             return results |> Seq.toList

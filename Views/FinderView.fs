@@ -21,7 +21,22 @@ type FinderForm =
       MinTime: int
       MaxTime: int
       Sort: FinderSortOption
-      IncludeExpansions: bool }
+      IncludeExpansions: bool
+      /// A BGG username whose owned games the results are limited to
+      Collection: string option }
+
+/// <summary>
+/// where the collection filter stands, which decides what the results area says
+/// </summary>
+type FinderCollection =
+    | NoCollection
+    /// In DbCache: how many games the user owns, and how many of those GameTime hasn't fetched
+    | CollectionLoaded of username: string * owned: int * notLoaded: int
+    /// Not cached, and now being fetched from BGG
+    | CollectionPending of username: string
+    | CollectionNotFound of username: string
+    /// Not cached, and read-only mode can't fetch it
+    | CollectionUnavailable of username: string
 
 type FinderView =
     /// Best, Recommended and Not recommended segment colors: distinct in lightness as well as hue
@@ -46,13 +61,52 @@ type FinderView =
           { Key = "replayed"; Label = "Most replayed"; Description = "most replayed at this count"; Sort = Replayable }
           { Key = "shortest"; Label = "Shortest"; Description = "shortest"; Sort = Shortest } ]
 
-    static member RenderResults(pathBase: string, query: FinderForm, results: GameFinderResult list) =
+    static member RenderResults
+        (pathBase: string, query: FinderForm, collection: FinderCollection, results: GameFinderResult list)
+        =
         let playersText = if query.Players = 1 then "1 player" else $"{query.Players} players"
 
-        if List.isEmpty results then
-            p [] [ str $"No games match {playersText} in {query.MinTime}–{query.MaxTime} minutes. \
-                         Try widening the range or changing speed." ]
-        else
+        let collectionText =
+            match collection with
+            | CollectionLoaded (username, _, _) -> $" from {username}'s collection"
+            | _ -> ""
+
+        // Games the user owns that can't be in the results because GameTime hasn't fetched them
+        let notLoadedNote =
+            match collection with
+            | CollectionLoaded (username, owned, notLoaded) when notLoaded > 0 ->
+                let games = if owned = 1 then "game" else "games"
+                let isntLoaded, they = if notLoaded = 1 then "isn't", "it" else "aren't", "they"
+                [ p [] [
+                      small [] [
+                          str $"{notLoaded:N0} of the {owned:N0} {games} {username} owns {isntLoaded} loaded in GameTime \
+                                yet, so {they} can't show up here."
+                      ]
+                  ] ]
+            | _ -> []
+
+        match collection with
+        | CollectionPending username ->
+            // find.js polls again while this marker is on the page
+            p [ _data "collection-pending" "true" ] [
+                str $"Fetching {username}'s collection from BoardGameGeek. Results will show here when it's ready, \
+                      which can take a minute. "
+                noscript [] [ str "Reload the page in a minute to see them." ]
+            ]
+        | CollectionNotFound username ->
+            p [] [ str $"BoardGameGeek has no user named {username}. Check the spelling, or clear the field to search \
+                         all games." ]
+        | CollectionUnavailable username ->
+            p [] [ str $"{username}'s collection can't be fetched right now. Clear the field to search all games." ]
+        | CollectionLoaded (username, 0, _) ->
+            p [] [ str $"BoardGameGeek lists no owned games for {username}. Their collection may be empty or private." ]
+        | _ when List.isEmpty results ->
+            div [] [
+                p [] [ str $"No games{collectionText} match {playersText} in {query.MinTime}–{query.MaxTime} minutes. \
+                             Try widening the range or changing speed." ]
+                yield! notLoadedNote
+            ]
+        | _ ->
             let optFloat (fmt: string) (value: double option) =
                 value |> Option.map (fun v -> v.ToString(fmt)) |> Option.defaultValue "—"
 
@@ -81,8 +135,9 @@ type FinderView =
             let expansionsNote = if query.IncludeExpansions then "" else ", leaving out expansions"
 
             div [] [
-                p [ _style "padding-inline-end: 1.5rem" ] [ str $"{List.length results} games for {playersText} in {query.MinTime}–{query.MaxTime} minutes \
+                p [ _style "padding-inline-end: 1.5rem" ] [ str $"{List.length results} games{collectionText} for {playersText} in {query.MinTime}–{query.MaxTime} minutes \
                             at a {query.Speed.Label.ToLowerInvariant()} pace, {query.Sort.Description} first{expansionsNote}." ]
+                yield! notLoadedNote
                 p [ _style "display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.875rem" ] [
                     str $"Votes for {playersText}:"
                     for label, color in FinderView.VoteColors do
@@ -142,7 +197,7 @@ type FinderView =
                 ]
             ]
 
-    static member Render(pathBase: string, query: FinderForm, results: GameFinderResult list) =
+    static member Render(pathBase: string, query: FinderForm, collection: FinderCollection, results: GameFinderResult list) =
         let numberInput (name: string) (labelText: string) (value: int) (attrs: XmlAttribute list) =
             label [] [
                 str labelText
@@ -188,6 +243,18 @@ type FinderView =
                       input [ _type "checkbox"; _name "expansions"; _value "on"; if query.IncludeExpansions then _checked ]
                       str "Include expansions"
                   ]
+                  label [] [
+                      str "Only games owned by"
+                      // find.js searches when this changes rather than on each keystroke, so a half-typed name
+                      // doesn't fetch someone else's collection
+                      input [ _type "text"
+                              _name "collection"
+                              _placeholder "BoardGameGeek username (optional)"
+                              _maxlength (string BggCollection.MAX_USERNAME_LENGTH)
+                              _autocomplete "off"
+                              attr "spellcheck" "false"
+                              _value (query.Collection |> Option.defaultValue "") ]
+                  ]
                   noscript [] [ button [ _type "submit" ] [ str "Search" ] ]
               ]
               div [ _style "position: relative" ] [
@@ -195,6 +262,6 @@ type FinderView =
                   // the flow: on the results themselves, Pico's spinner pushes the table down a line, and its
                   // white-space: nowrap (meant for buttons) stops titles wrapping, widening the Game column
                   span [ _id "results-status"; _style "position: absolute; top: 0; right: 0" ] []
-                  div [ _id "results"; attr "aria-live" "polite" ] [ FinderView.RenderResults(pathBase, query, results) ]
+                  div [ _id "results"; attr "aria-live" "polite" ] [ FinderView.RenderResults(pathBase, query, collection, results) ]
               ]
               script [ _data "path-base" pathBase; _src $"{pathBase}/js/find.js" ] [] ]

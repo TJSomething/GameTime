@@ -55,6 +55,8 @@
         <Compile Include="Services\Internal\GameIdleProcessor.fs" />
         <Compile Include="Services\Internal\HomeDashboardQuery.fs" />
         <Compile Include="Services\Internal\GameFinderQuery.fs" />
+        <Compile Include="Services\Internal\BggCollection.fs" />
+        <Compile Include="Services\Internal\CollectionFetchProcessor.fs" />
         <Compile Include="Services\HomeDashboardService.fs" />
         <Compile Include="Services\DbCacheCleanupService.fs" />
         <Compile Include="Services\GameFetcherService.fs" />

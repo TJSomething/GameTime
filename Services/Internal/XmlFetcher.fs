@@ -98,6 +98,12 @@ type XmlFetcher(logger: ILogger, config: AppConfig) =
                         )
 
                         return None
+                    | System.Net.HttpStatusCode.Accepted ->
+                        // BGG queues some requests, like collections, and answers 202 until they're ready. That's
+                        // expected, so it's retried like any other status, just not logged as an error.
+                        logger.LogInformation("BGG queued {Url}, retrying", url)
+
+                        return None
                     | _ ->
                         // Handle other status codes (e.g., 500, 404) don't require increased delay
                         logger.LogError($"Error: Status code %d{int response.StatusCode}")

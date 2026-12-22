@@ -13,6 +13,17 @@
     let debounceTimer;
     /** @type {AbortController | undefined} */
     let inFlight;
+    /** @type {number | undefined} */
+    let pollTimer;
+
+    // How often to ask again while a BGG collection is being fetched
+    const POLL_MS = 3000;
+
+    // While the server is fetching a collection, it marks the results; ask again until they're ready
+    const pollIfPending = () => {
+        clearTimeout(pollTimer);
+        if (results.querySelector("[data-collection-pending]")) pollTimer = setTimeout(update, POLL_MS);
+    };
 
     const update = async () => {
         if (!form.checkValidity()) return;
@@ -26,6 +37,7 @@
             if (box instanceof HTMLInputElement) params.set("expansions", box.checked ? "on" : "off");
         }
 
+        clearTimeout(pollTimer);
         inFlight?.abort();
         const controller = new AbortController();
         inFlight = controller;
@@ -36,6 +48,7 @@
             if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
             results.innerHTML = await resp.text();
             history.replaceState(null, "", `${pathBase}/find?${params}`);
+            pollIfPending();
         } catch (e) {
             if (controller.signal.aborted) return;
             results.textContent = "Something went wrong loading results. Please try again.";
@@ -52,11 +65,18 @@
         debounceTimer = setTimeout(update, 300);
     };
 
-    form.addEventListener("input", schedule);
+    form.addEventListener("input", (e) => {
+        // A username searches on change (blur or Enter), so a half-typed one doesn't fetch someone else's collection
+        if (e.target instanceof HTMLInputElement && e.target.name === "collection") return;
+        schedule();
+    });
     form.addEventListener("change", schedule);
     form.addEventListener("submit", (e) => {
         e.preventDefault();
         clearTimeout(debounceTimer);
         update();
     });
+
+    // The page itself may have loaded with a collection still being fetched
+    pollIfPending();
 })();

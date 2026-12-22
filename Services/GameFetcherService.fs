@@ -41,6 +41,14 @@ type GameFetcherService(serviceProvider: IServiceProvider, logger: ILogger<GameF
             fetcher = fetcher
         )
 
+    let collectionFetchProcessor =
+        CollectionFetchProcessor(
+            fetcher = fetcher,
+            logger = serviceProvider.GetRequiredService<ILogger<CollectionFetchProcessor>>(),
+            enqueueGame = (fun id kind -> gameInitializationProcessor.Enqueue(id, kind)),
+            serviceProvider = serviceProvider
+        )
+
     /// <summary>
     /// queues a game to be fetched.
     /// </summary>
@@ -48,6 +56,14 @@ type GameFetcherService(serviceProvider: IServiceProvider, logger: ILogger<GameF
     member this.EnqueueFetch(id: int) =
         gameInitializationProcessor.EnqueueFetch(id)
 
+
+    /// <summary>
+    /// queues a BGG user's owned games to be fetched into DbCache, unless that's already under way; the games GameTime
+    /// doesn't have yet are then queued as background fetches
+    /// </summary>
+    /// <param name="username">a BGG username, as BggCollection.normalizeUsername returns it</param>
+    member this.StartCollectionFetch(username: string) =
+        collectionFetchProcessor.Enqueue(username)
 
     /// <summary>
     /// checks the number of games processing ahead of the game given in the queue
@@ -72,5 +88,6 @@ type GameFetcherService(serviceProvider: IServiceProvider, logger: ILogger<GameF
         Task.WhenAll(
             restartStrategy (fun () -> gameInitializationProcessor.Start(stoppingToken)),
             restartStrategy (fun () -> playFetchProcessor.Start(stoppingToken)),
-            restartStrategy (fun () -> gameIdleProcessor.Start(stoppingToken))
+            restartStrategy (fun () -> gameIdleProcessor.Start(stoppingToken)),
+            restartStrategy (fun () -> collectionFetchProcessor.Start(stoppingToken))
         )
