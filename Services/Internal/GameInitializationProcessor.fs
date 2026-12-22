@@ -1,6 +1,7 @@
 namespace GameTime.Services.Internal
 
 open System
+open System.Collections.Generic
 open System.Data
 open System.Threading
 open System.Threading.Channels
@@ -104,31 +105,47 @@ type GameInitializationProcessor
                 return ()
         }
 
-    let rec fetchGame (id: int) (priority: FetchPriority) =
+    /// <summary>
+    /// fetches the BGG info of up to THING_BATCH_SIZE games in one request, returning each game's item element by ID;
+    /// a game BGG won't return (a video game, a deleted entry) has none
+    /// </summary>
+    let fetchGames (ids: int list) (priority: FetchPriority) =
         task {
-            let url = $"https://boardgamegeek.com/xmlapi2/thing?id=%d{id}&type=boardgame,boardgameexpansion&stats=1"
+            let idList = ids |> List.map string |> String.concat ","
+            let url = $"https://boardgamegeek.com/xmlapi2/thing?id={idList}&type=boardgame,boardgameexpansion&stats=1"
 
-            return! fetcher.downloadXmlAsync(url, priority)
+            let! xml = fetcher.downloadXmlAsync(url, priority)
+            let items = Dictionary<int, XElement>()
+
+            if not (isNull xml.Root) then
+                for item in xml.Root.Elements(XName.Get "item") do
+                    match attrInt "." "id" item with
+                    | Some id -> items[id] <- item
+                    | None -> ()
+
+            return items
         }
     
-    let writeGameInfo (db: DbContext) (txn: IDbTransaction) (id: int) (xmlDoc: XDocument) =
+    /// Paths are relative to the game's item element, which is null when BGG didn't return the game: every value is
+    /// then None, as when a single-game response came back empty
+    let writeGameInfo (db: DbContext) (txn: IDbTransaction) (id: int) (item: XElement) =
         task {
             let conn = db.GetConnection()
-            let itemType = attrStr "//items/item" "type" xmlDoc
-            let name = attrStr "//items/item/name[@value]" "value" xmlDoc
-            let year = attrInt "//items/item/yearpublished[@value]" "value" xmlDoc
-            let minPlayers = attrInt "//items/item/minplayers[@value]" "value" xmlDoc
-            let maxPlayers = attrInt "//items/item/maxplayers[@value]" "value" xmlDoc
-            let playTime = attrInt "//items/item/playingtime[@value]" "value" xmlDoc
-            let minPlayTime = attrInt "//items/item/minplaytime[@value]" "value" xmlDoc
-            let maxPlayTime = attrInt "//items/item/maxplaytime[@value]" "value" xmlDoc
-            let usersRated = attrInt "//items/item/statistics/ratings/usersrated[@value]" "value" xmlDoc
-            let average = attrDouble "//items/item/statistics/ratings/average[@value]" "value" xmlDoc
-            let bayesAverage = attrDouble "//items/item/statistics/ratings/bayesaverage[@value]" "value" xmlDoc
-            let stdDev = attrDouble "//items/item/statistics/ratings/stddev[@value]" "value" xmlDoc
-            let owned = attrInt "//items/item/statistics/ratings/owned[@value]" "value" xmlDoc
-            let numWeights = attrInt "//items/item/statistics/ratings/numweights[@value]" "value" xmlDoc
-            let averageWeight = attrDouble "//items/item/statistics/ratings/averageweight[@value]" "value" xmlDoc
+            let itemType = attrStr "." "type" item
+            let name = attrStr "name[@value]" "value" item
+            let year = attrInt "yearpublished[@value]" "value" item
+            let minPlayers = attrInt "minplayers[@value]" "value" item
+            let maxPlayers = attrInt "maxplayers[@value]" "value" item
+            let playTime = attrInt "playingtime[@value]" "value" item
+            let minPlayTime = attrInt "minplaytime[@value]" "value" item
+            let maxPlayTime = attrInt "maxplaytime[@value]" "value" item
+            let usersRated = attrInt "statistics/ratings/usersrated[@value]" "value" item
+            let average = attrDouble "statistics/ratings/average[@value]" "value" item
+            let bayesAverage = attrDouble "statistics/ratings/bayesaverage[@value]" "value" item
+            let stdDev = attrDouble "statistics/ratings/stddev[@value]" "value" item
+            let owned = attrInt "statistics/ratings/owned[@value]" "value" item
+            let numWeights = attrInt "statistics/ratings/numweights[@value]" "value" item
+            let averageWeight = attrDouble "statistics/ratings/averageweight[@value]" "value" item
 
             // BGG sends no name for items it won't return, and the play fetch fills the title from plays, so keep that
             let! _ =
@@ -172,10 +189,10 @@ type GameInitializationProcessor
             ()
         }
     
-    let getPlayerCountVotes (id: int) (xmlDoc: XDocument) =
-        xmlDoc
+    let getPlayerCountVotes (id: int) (item: XElement) =
+        item
         |> Option.ofObj
-        |?> _.XPathSelectElements("//items/item/poll[@name=\"suggested_numplayers\"]/results")
+        |?> _.XPathSelectElements("poll[@name=\"suggested_numplayers\"]/results")
         |> Option.toList
         |> Seq.concat
         |> Seq.collect (fun elem ->
@@ -212,14 +229,13 @@ type GameInitializationProcessor
                 ()
         }
 
-    /// Fetches the game's BGG info and votes and writes them in one transaction, so a failure leaves neither half done
-    let refreshGameInfo (db: DbContext) (id: int) (priority: FetchPriority) (stampVersion: bool) =
+    /// Writes the game's fetched BGG info and votes in one transaction, so a failure leaves neither half done
+    let writeGameInfoAndVotes (db: DbContext) (id: int) (item: XElement) (stampVersion: bool) =
         task {
-            let! gameXml = fetchGame id priority
-            let votes = getPlayerCountVotes id gameXml |> Seq.toList
+            let votes = getPlayerCountVotes id item |> Seq.toList
             let conn = db.GetConnection()
             use txn = conn.BeginTransaction()
-            do! writeGameInfo db txn id gameXml
+            do! writeGameInfo db txn id item
             do! replacePlayerCountVotes db txn id votes
             if stampVersion then
                 let! _ =
@@ -233,44 +249,117 @@ type GameInitializationProcessor
                 ()
             txn.Commit()
         }
-    
+
+    /// Takes up to count more jobs that are already queued, without waiting for any
+    let takeQueued count =
+        let rec loop n acc =
+            if n = 0 then
+                List.rev acc
+            else
+                match jobQueue.Reader.TryRead() with
+                | true, job -> loop (n - 1) (job :: acc)
+                | false, _ -> List.rev acc
+
+        loop count []
+
+    /// Starts the job's game ahead of its batched fetch: false if the game is already in progress, or if starting it
+    /// failed, which closes it again
+    let tryStartJob (dbContext: DbContext) (id: int, kind: FetchKind, _: FetchPriority) =
+        task {
+            if not (jobTracker.StartJob(id)) then
+                return false
+            else
+                try
+                    match kind with
+                    | Full ->
+                        logger.LogInformation("Fetching game #{Game}", id)
+                        do! initializeJob dbContext id
+                    | InfoOnly ->
+                        logger.LogInformation("Fetching info for game #{Game}", id)
+                        do! countFetchAttempt dbContext id
+
+                    return true
+                with ex ->
+                    jobTracker.CloseJob(id) |> ignore
+                    logger.LogError(ex, "Error starting the fetch of game {Game}", id)
+                    return false
+        }
+
+    /// BGG's thing API takes at most this many IDs per request
+    static member THING_BATCH_SIZE = 20
+
     member this.Start(stoppingToken: CancellationToken) =
         task {
             while (not stoppingToken.IsCancellationRequested) do
                 try
-                    let! id, kind, priority = jobQueue.Reader.ReadAsync(stoppingToken)
+                    // Wait for one job, then take whatever else is already queued, so a backlog shares requests while
+                    // a lone job goes out at once
+                    let! first = jobQueue.Reader.ReadAsync(stoppingToken)
+                    let queued = first :: takeQueued (GameInitializationProcessor.THING_BATCH_SIZE - 1)
 
-                    // Fresh scope per job so nothing resolved here outlives the job
+                    // Fresh scope per batch so nothing resolved here outlives it
                     use scope = serviceProvider.CreateAsyncScope()
                     use dbContext = scope.ServiceProvider.GetRequiredService<DbContext>()
 
-                    if jobTracker.StartJob(id) then
-                        match kind with
-                        | Full ->
-                            try
-                                logger.LogInformation("Fetching game #{Game}", id)
-                                do! initializeJob dbContext id
-                                // The play fetch stamps the version once it finishes
-                                do! refreshGameInfo dbContext id priority false
-                            with ex ->
-                                jobTracker.CloseJob(id) |> ignore
-                                raise (Exception($"Error in fetching game {id}", ex))
+                    // Skips games already in progress, including a game queued twice in this batch
+                    let mutable started = []
 
-                            do! playFetchChannel.WriteAsync((id, priority), stoppingToken)
-                        | InfoOnly ->
-                            try
+                    for job in queued do
+                        let! ok = tryStartJob dbContext job
+                        if ok then started <- job :: started
+
+                    // Back in queue order, which the play fetches and logs follow
+                    let started = List.rev started
+
+                    if not started.IsEmpty then
+                        let ids = started |> List.map (fun (id, _, _) -> id)
+                        // A visitor's game shouldn't wait behind background work because of what it's batched with
+                        let batchPriority = started |> List.map (fun (_, _, p) -> p) |> List.min
+
+                        let! items =
+                            task {
                                 try
-                                    logger.LogInformation("Fetching info for game #{Game}", id)
-                                    do! countFetchAttempt dbContext id
-                                    do! refreshGameInfo dbContext id priority true
+                                    return! fetchGames ids batchPriority
                                 with ex ->
-                                    raise (Exception($"Error in fetching info for game {id}", ex))
-                            finally
-                                jobTracker.CloseJob(id) |> ignore
-                    else
-                        ()
+                                    for id in ids do
+                                        jobTracker.CloseJob(id) |> ignore
 
-                    ()
+                                    return raise (Exception($"Error in fetching games {ids}", ex))
+                            }
+
+                        if List.length started > 1 then
+                            logger.LogInformation("Fetched info for {Count} games in one request", List.length started)
+
+                        for id, kind, priority in started do
+                            let item =
+                                match items.TryGetValue(id) with
+                                | true, item -> item
+                                | false, _ -> null
+
+                            match kind with
+                            | Full ->
+                                let! written =
+                                    task {
+                                        try
+                                            // The play fetch stamps the version once it finishes
+                                            do! writeGameInfoAndVotes dbContext id item false
+                                            return true
+                                        with ex ->
+                                            jobTracker.CloseJob(id) |> ignore
+                                            logger.LogError(ex, "Error in fetching game {Game}", id)
+                                            return false
+                                    }
+
+                                if written then
+                                    do! playFetchChannel.WriteAsync((id, priority), stoppingToken)
+                            | InfoOnly ->
+                                try
+                                    try
+                                        do! writeGameInfoAndVotes dbContext id item true
+                                    with ex ->
+                                        logger.LogError(ex, "Error in fetching info for game {Game}", id)
+                                finally
+                                    jobTracker.CloseJob(id) |> ignore
                 with :? OperationCanceledException ->
                     ()
         }
