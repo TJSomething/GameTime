@@ -25,9 +25,8 @@
         if (results.querySelector("[data-collection-pending]")) pollTimer = setTimeout(update, POLL_MS);
     };
 
-    const update = async () => {
-        if (!form.checkValidity()) return;
-
+    /** The search the form describes now, as the query string the results endpoint takes */
+    const formParams = () => {
         // URLSearchParams accepts FormData at runtime; the cast satisfies the type checker
         const params = new URLSearchParams(/** @type {any} */ (new FormData(form)));
         // The form sends a hidden "off" ahead of the checkbox's "on" (see FinderView); one value is enough
@@ -36,44 +35,85 @@
             const box = Array.from(expansions).find((el) => el instanceof HTMLInputElement && el.type === "checkbox");
             if (box instanceof HTMLInputElement) params.set("expansions", box.checked ? "on" : "off");
         }
+        return params;
+    };
+
+    // The search the results on screen are for: the page was rendered from the form's starting values
+    let shownParams = formParams().toString();
+
+    // Dims the results while the form describes another search: one coming, one that can't run until a field is
+    // fixed, or a username not searched yet
+    const markStale = () => {
+        results.classList.toggle("stale", formParams().toString() !== shownParams);
+    };
+
+    const setBusy = (/** @type {boolean} */ busy) => {
+        if (busy) status.setAttribute("aria-busy", "true");
+        else status.removeAttribute("aria-busy");
+    };
+
+    const update = async () => {
+        if (!form.checkValidity()) {
+            // Nothing is coming until a field is fixed; the results stay dimmed
+            if (!inFlight) setBusy(false);
+            return;
+        }
+
+        const params = formParams();
 
         clearTimeout(pollTimer);
         inFlight?.abort();
         const controller = new AbortController();
         inFlight = controller;
 
-        status.setAttribute("aria-busy", "true");
+        setBusy(true);
         try {
             const resp = await fetch(`${pathBase}/find/results?${params}`, { signal: controller.signal });
             if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
             results.innerHTML = await resp.text();
+            shownParams = params.toString();
+            markStale();
             history.replaceState(null, "", `${pathBase}/find?${params}`);
             pollIfPending();
         } catch (e) {
             if (controller.signal.aborted) return;
             results.textContent = "Something went wrong loading results. Please try again.";
+            // The message is about this search, not an older one
+            shownParams = params.toString();
+            markStale();
         } finally {
             if (inFlight === controller) {
-                status.removeAttribute("aria-busy");
                 inFlight = undefined;
+                // A search may already be waiting out its debounce
+                if (debounceTimer === undefined) setBusy(false);
             }
         }
     };
 
     const schedule = () => {
         clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(update, 300);
+        // Spin from now, not only once the request goes out, so the dimmed results don't look abandoned
+        if (form.checkValidity()) setBusy(true);
+        debounceTimer = setTimeout(() => {
+            debounceTimer = undefined;
+            update();
+        }, 300);
     };
 
     form.addEventListener("input", (e) => {
+        markStale();
         // A username searches on change (blur or Enter), so a half-typed one doesn't fetch someone else's collection
         if (e.target instanceof HTMLInputElement && e.target.name === "collection") return;
         schedule();
     });
-    form.addEventListener("change", schedule);
+    form.addEventListener("change", () => {
+        markStale();
+        schedule();
+    });
     form.addEventListener("submit", (e) => {
         e.preventDefault();
         clearTimeout(debounceTimer);
+        debounceTimer = undefined;
         update();
     });
 

@@ -257,6 +257,13 @@ type FinderView =
                   ]
                   noscript [] [ button [ _type "submit" ] [ str "Search" ] ]
               ]
+              // find.js marks the results stale while the form describes another search than the one they're for
+              style [] [
+                  rawText
+                      "#results { transition: opacity 0.15s, filter 0.15s }
+                       #results.stale { opacity: 0.45; filter: grayscale(1) }
+                       @media (prefers-reduced-motion: reduce) { #results { transition: none } }"
+              ]
               div [ _style "position: relative" ] [
                   // find.js marks this aria-busy while loading, so Pico draws its spinner here. It's positioned out of
                   // the flow: on the results themselves, Pico's spinner pushes the table down a line, and its
