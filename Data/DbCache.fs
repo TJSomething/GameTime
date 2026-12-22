@@ -17,7 +17,8 @@ open GameTime.Data.Entities
 
 /// <summary>
 /// one kind of cached value. Define it once, next to the code that owns it, so every read and write of that kind
-/// agrees on its key, version and lifetime.
+/// agrees on its key, version and lifetime. A record used as 'T must be CLIMutable: without a parameterless constructor,
+/// PolyType builds it through ValueTuple fields that trimming removes, so caching it fails only in published builds.
 /// </summary>
 type CacheEntry<'K, 'T> =
     { /// The CacheItem.Id for a key; it must never collide with another entry's

@@ -7,6 +7,7 @@ open GameTime.Data
 /// <summary>
 /// the games a BGG user owns, as DbCache keeps it
 /// </summary>
+[<CLIMutable>]
 type CachedCollection =
     { Username: string
       /// False when BGG has no user by that name
