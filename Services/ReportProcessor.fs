@@ -11,13 +11,12 @@ open Dapper.FSharp.SQLite
 open GameTime.Data
 open GameTime.Data.Entities
 open Microsoft.Data.Sqlite
-open Microsoft.Extensions.Hosting
 open Microsoft.Extensions.Logging
 
 type MutList<'T> = List<'T>
 
 type ReportProcessor(logger: ILogger<ReportProcessor>, serviceProvider: IServiceProvider, reportManager: ReportManager) =
-    inherit BackgroundService()
+    inherit SupervisedService(logger)
     
     let lockJob (dbContext: DbContext) =
         task {
@@ -104,127 +103,82 @@ type ReportProcessor(logger: ILogger<ReportProcessor>, serviceProvider: IService
         }
     
     /// <summary>
-    /// Fails reports left unfinished by a previous run. Their queue signals were lost with that process, so
-    /// nothing would ever pick them up. They aren't rerun, since a query that never finished might never finish.
+    /// Fails reports that were running when the server or this worker stopped. They aren't rerun, since a query that
+    /// never finished might never finish. Reports that hadn't started yet are still "new", so they run as usual.
     /// </summary>
-    let failInterruptedReports () =
+    let failInterruptedReports (dbContext: DbContext) =
         task {
-            use scope = serviceProvider.CreateAsyncScope()
-            use dbContext = scope.ServiceProvider.GetRequiredService<DbContext>()
+            let! interrupted =
+                select {
+                    for r in dbContext.Report do
+                        where (r.Status = "pending")
+                } |> dbContext.GetConnection().SelectAsync<Report>
 
             let result =
                 JsonSerializer.Serialize(
                     [ [ "Error" ]
-                      [ "The server restarted before this report finished. Run it again to retry." ] ])
+                      [ "This report was interrupted before it finished. Run it again to retry." ] ])
 
-            let! count =
-                update {
-                    for r in dbContext.Report do
-                        setColumn r.UpdatedAt DateTime.UtcNow
-                        setColumn r.Result (Some result)
-                        setColumn r.Status "error"
-                        where (r.Status = "new" || r.Status = "pending")
-                } |> dbContext.GetConnection().UpdateAsync
+            for report in interrupted do
+                let! _ =
+                    update {
+                        for r in dbContext.Report do
+                            setColumn r.UpdatedAt DateTime.UtcNow
+                            setColumn r.Result (Some result)
+                            setColumn r.Status "error"
+                            where (r.Id = report.Id)
+                    } |> dbContext.GetConnection().UpdateAsync
 
-            if count > 0 then
-                logger.LogWarning("Marked {Count} interrupted report(s) as failed", count)
+                logger.LogWarning("Marked interrupted report {Id} as failed", report.Id)
+                reportManager.FulfillSubscription(report.Id) |> ignore
+        }
+
+    /// Runs the oldest new report, returning whether there was one
+    let runNextReport (cancellationToken: CancellationToken) =
+        task {
+            use scope = serviceProvider.CreateAsyncScope()
+            use dbContext = scope.ServiceProvider.GetRequiredService<DbContext>()
+
+            match! lockJob dbContext with
+            | None -> return false
+            | Some job ->
+                let! result = runJob dbContext job.Query cancellationToken
+                let serialized = JsonSerializer.Serialize(result)
+
+                let! _ =
+                    update {
+                        for r in dbContext.Report do
+                            setColumn r.UpdatedAt DateTime.UtcNow
+                            setColumn r.Result (Some serialized)
+                            setColumn r.Status "done"
+                            where (r.Id = job.Id)
+                    } |> dbContext.GetConnection().UpdateAsync
+
+                reportManager.FulfillSubscription(job.Id) |> ignore
+                return true
         }
 
     static member MAX_RESULT_ROWS = 10_000
 
-    member private this.BaseStartAsync(cancellationToken: CancellationToken) = base.StartAsync(cancellationToken)
+    override this.Workers = [ "Report runner", this.RunReports ]
 
-    // Runs before the server starts taking requests, so it can't catch reports submitted in this run
-    override this.StartAsync(cancellationToken: CancellationToken) =
+    member private this.RunReports(cancellationToken: CancellationToken) =
         task {
-            do! failInterruptedReports ()
-            do! this.BaseStartAsync(cancellationToken)
-        }
+            do! this.FailInterruptedReports()
 
-    override this.ExecuteAsync(cancellationToken: CancellationToken) =
-        task {
-            let mutable lastJob = None
-            
-            while (not cancellationToken.IsCancellationRequested) do
-                try
-                    // Consume the signal; this blocks until a report is queued
+            while not cancellationToken.IsCancellationRequested do
+                // The queue only signals that there may be new reports. The table says which, so none are lost with
+                // the signals when the server or this worker restarts.
+                let! ranReport = runNextReport cancellationToken
+
+                if not ranReport then
                     let! _ = reportManager.ReadJob(cancellationToken)
-
-                    use scope = serviceProvider.CreateAsyncScope()
-                    use dbContext = scope.ServiceProvider.GetRequiredService<DbContext>()
-                    let conn = dbContext.GetConnection()
-                    
-                    let! jobOpt = lockJob dbContext
-                    
-                    lastJob <- jobOpt
-                        
-                    let! resultOpt =
-                        match jobOpt with
-                        | Some job ->
-                            task {
-                                let! r = runJob dbContext job.Query cancellationToken
-                                return Some r
-                            }
-                        | None ->
-                            Task.FromResult(None)
-                            
-                    match jobOpt, resultOpt with
-                    | Some job, Some result ->
-                        let serialized = JsonSerializer.Serialize(result)
-                        
-                        let! _ =
-                            update {
-                                for r in dbContext.Report do
-                                    setColumn r.UpdatedAt DateTime.UtcNow
-                                    setColumn r.Result (Some serialized)
-                                    setColumn r.Status "done"
-                                    where (r.Id = job.Id)
-                            } |> conn.UpdateAsync
-                            
-                        reportManager.FulfillSubscription(job.Id) |> ignore
-                    | Some job, None ->
-                        let! _ =
-                            update {
-                                for r in dbContext.Report do
-                                    setColumn r.UpdatedAt DateTime.UtcNow
-                                    setColumn r.Status "error"
-                                    where (r.Id = job.Id)
-                            } |> conn.UpdateAsync
-                            
-                        reportManager.FulfillSubscription(job.Id) |> ignore
-                    | None, _ ->
-                        ()
-                    
-                    lastJob <- None
-                with
-                | :? OperationCanceledException when cancellationToken.IsCancellationRequested -> ()
-                | ex ->
-                    let currentTaskDescription =
-                        lastJob
-                        |> Option.map (fun j -> $"handling report {j.Id.ToString()}")
-                        |> Option.defaultValue "with ReportProcessor without report in context"
-                        
-                    logger.LogError(ex, $"Error {currentTaskDescription}")
-
-                    match lastJob with
-                    | Some job ->
-                        // Mark the report failed and release waiters so the subscription doesn't leak
-                        try
-                            use scope = serviceProvider.CreateAsyncScope()
-                            use dbContext = scope.ServiceProvider.GetRequiredService<DbContext>()
-                            let! _ =
-                                update {
-                                    for r in dbContext.Report do
-                                        setColumn r.UpdatedAt DateTime.UtcNow
-                                        setColumn r.Status "error"
-                                        where (r.Id = job.Id)
-                                } |> dbContext.GetConnection().UpdateAsync
-                            ()
-                        with ex2 ->
-                            logger.LogError(ex2, $"Error marking report {job.Id} as failed")
-
-                        reportManager.FulfillSubscription(job.Id) |> ignore
-                        lastJob <- None
-                    | None -> ()
+                    ()
         }
-        
+
+    member private this.FailInterruptedReports() =
+        task {
+            use scope = serviceProvider.CreateAsyncScope()
+            use dbContext = scope.ServiceProvider.GetRequiredService<DbContext>()
+            do! failInterruptedReports dbContext
+        }

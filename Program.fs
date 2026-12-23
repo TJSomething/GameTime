@@ -217,6 +217,8 @@ module Program =
                 // Migrations write, so refuse to start on a database that still needs them
                 MigrationRunner.initWithoutMigrating conn
             else
+                // The server can't start without these, so wait out a locked database instead of failing
+                conn.DefaultTimeout <- 300
                 MigrationRunner.safeInit conn)
 
         app.Run()

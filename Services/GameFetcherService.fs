@@ -2,15 +2,13 @@ namespace GameTime.Services
 
 open System
 open System.Threading.Channels
-open System.Threading.Tasks
 open Microsoft.Extensions.DependencyInjection
-open Microsoft.Extensions.Hosting
 open Microsoft.Extensions.Logging
 
 open GameTime.Services.Internal
 
 type GameFetcherService(serviceProvider: IServiceProvider, logger: ILogger<GameFetcherService>, config: AppConfig) =
-    inherit BackgroundService()
+    inherit SupervisedService(logger)
 
     let fetcher = XmlFetcher(logger, config)
     let jobTracker = ActiveJobTracker()
@@ -71,23 +69,8 @@ type GameFetcherService(serviceProvider: IServiceProvider, logger: ILogger<GameF
     /// <param name="id">the BGG game ID</param>
     member this.GetJobOrder(id: int) = jobTracker.GetJobOrder(id)
 
-    override this.ExecuteAsync(stoppingToken) =
-        let restartStrategy (t: unit -> Task<unit>) =
-            task {
-                while (not stoppingToken.IsCancellationRequested) do
-                    try
-                        do! t ()
-                    with ex ->
-                        if (not stoppingToken.IsCancellationRequested) then
-                            logger.LogError(ex, "Error in GameFetcherService, restarting in 1 second")
-                            do! Task.Delay(1000)
-                        else
-                            logger.LogError(ex, "Error in GameFetcherService during shutdown")
-            }
-
-        Task.WhenAll(
-            restartStrategy (fun () -> gameInitializationProcessor.Start(stoppingToken)),
-            restartStrategy (fun () -> playFetchProcessor.Start(stoppingToken)),
-            restartStrategy (fun () -> gameIdleProcessor.Start(stoppingToken)),
-            restartStrategy (fun () -> collectionFetchProcessor.Start(stoppingToken))
-        )
+    override this.Workers =
+        [ "Game info fetcher", gameInitializationProcessor.Start
+          "Play fetcher", playFetchProcessor.Start
+          "Idle game picker", gameIdleProcessor.Start
+          "Collection fetcher", collectionFetchProcessor.Start ]

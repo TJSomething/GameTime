@@ -27,7 +27,7 @@ type GameController(dbContext: DbContext, gameFetcher: GameFetcherService, confi
             // Reset cache entry if we have newer data
             if cached.ModifiedAt < gameModifiedDateTime then
                 let! newStats = create ()
-                do! DbCache.set dbContext PlayTimePercentileTableJob.Cache id newStats
+                do! DbCache.trySet dbContext PlayTimePercentileTableJob.Cache id newStats
                 return newStats
             else
                 return cached

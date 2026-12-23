@@ -10,7 +10,6 @@ open GameTime.Data
 open GameTime.Data.Entities
 open GameTime.Services.Internal.PlayStats
 open GameTime.XmlUtils
-open Microsoft.Data.Sqlite
 open Microsoft.Extensions.DependencyInjection
 
 open Dapper
@@ -269,33 +268,30 @@ type PlayFetchProcessor(
                     use scope = serviceProvider.CreateAsyncScope()
                     use dbContext = scope.ServiceProvider.GetRequiredService<DbContext>()
                     
+                    let finalize () =
+                        DbError.retryWhileLocked stoppingToken (fun () -> finalizePlays dbContext id)
+
                     let mutable page = 0
                     let mutable status = FetchNextPage 0L
                     
                     try
                         while (not stoppingToken.IsCancellationRequested && status <> FetchDone) do
                             let! playXml = fetchPlayPage id priority page
-                            let mutable notDone = true
-                            while notDone do
-                                try
-                                    let! newStatus = writePlayPage dbContext id playXml status
-                                    page <- page + 1
-                                    status <- newStatus
-                                    notDone <- false
-                                with
-                                | :? SqliteException as ex ->
-                                    // Wait if the database is locked
-                                    if ex.SqliteErrorCode <> 5 then
-                                        raise ex
-                                    else
-                                        do! Task.Delay 100
+
+                            // Failing here would mean fetching all of the game's plays from BGG again
+                            let prevStatus = status
+                            let! newStatus =
+                                DbError.retryWhileLocked stoppingToken (fun () ->
+                                    writePlayPage dbContext id playXml prevStatus)
+                            page <- page + 1
+                            status <- newStatus
                             
                             match status with
                             | FetchDone ->
-                                do! finalizePlays dbContext id
+                                do! finalize ()
                             | FetchNextPage c when c > 1000 ->
                                 status <- FetchDone
-                                do! finalizePlays dbContext id
+                                do! finalize ()
                             | _ -> ()
                     finally
                         // If there's a failure, we don't want the system to think the job's still active

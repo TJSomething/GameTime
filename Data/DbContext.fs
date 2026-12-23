@@ -2,6 +2,8 @@ namespace GameTime.Data
 
 open System
 open System.Data
+open System.Threading
+open System.Threading.Tasks
 open Dapper
 open Dapper.FSharp.SQLite
 open GameTime.Data.Entities
@@ -16,7 +18,36 @@ type DbSettings =
       /// the replica being read through the Litestream VFS, if any
       LitestreamReplicaUrl: string option }
 
+module DbError =
+    /// Matches the error for a write that gave up waiting for another write, such as Litestream's
+    let (|DatabaseLocked|_|) (ex: exn) =
+        match ex with
+        | :? SqliteException as e when e.SqliteErrorCode = 5 -> Some()
+        | _ -> None
+
+    /// <summary>
+    /// repeats a write for as long as the database is locked. Background work is normally left to fail and restart, so
+    /// this is only for when that would throw away a lot of work; the write must be safe to repeat.
+    /// </summary>
+    let retryWhileLocked (stoppingToken: CancellationToken) (write: unit -> Task<'T>) =
+        task {
+            let mutable result = ValueNone
+
+            while result.IsNone do
+                try
+                    let! value = write ()
+                    result <- ValueSome value
+                with DatabaseLocked ->
+                    do! Task.Delay(100, stoppingToken)
+
+            return result.Value
+        }
+
 module DbSettings =
+    /// How long a write waits for another to finish, unless the connection string says. It's short because waiting
+    /// blocks the thread: workers get restarted, and requests should fail while someone's still there.
+    let LOCK_TIMEOUT_SECONDS = 5
+
     /// the entry point of the Litestream VFS extension, as its releases build it
     let private LitestreamVfsEntryPoint = "sqlite3_litestreamvfs_init"
     
@@ -72,6 +103,9 @@ module DbSettings =
                     + (if options = "" then "" else $"&{options}")
             | None -> ()
             
+            if not (builder.ShouldSerialize "Default Timeout") then
+                builder.DefaultTimeout <- LOCK_TIMEOUT_SECONDS
+
             if readOnly then
                 // Let SQLite itself refuse any write that slips past the app's read-only checks
                 builder.Mode <- SqliteOpenMode.ReadOnly

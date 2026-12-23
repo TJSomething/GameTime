@@ -8,7 +8,6 @@ module GameTime.Data.DbCache
 open System
 open System.IO
 open System.Threading.Tasks
-open Microsoft.Data.Sqlite
 open Nerdbank.MessagePack
 open PolyType
 open PolyType.ReflectionProvider
@@ -67,19 +66,26 @@ let readRows (dbContext: DbContext) (ids: string list) (version: int) (handle: s
 /// stores serialized data under an ID, replacing what was there; in read-only mode it stores nothing, so values are
 /// computed on every request instead. Public only because the inline functions below use it; call those instead.
 /// </summary>
-let writeRow (dbContext: DbContext) (id: string) (version: int) (ttl: TimeSpan option) (data: byte array) =
+/// <param name="lockTimeoutSeconds">how long to wait if the database is locked, or None for the usual time</param>
+let writeRow
+    (dbContext: DbContext)
+    (id: string)
+    (version: int)
+    (ttl: TimeSpan option)
+    (lockTimeoutSeconds: int option)
+    (data: byte array)
+    =
     task {
         if not dbContext.IsReadOnly then
-            let conn = dbContext.GetConnection()
+            use command = dbContext.GetConnection().CreateCommand()
+            lockTimeoutSeconds |> Option.iter (fun seconds -> command.CommandTimeout <- seconds)
 
-            use command = conn.CreateCommand()
+            // One statement, so that failing partway can't leave a row without its data
             command.CommandText <-
                 """
                     insert or replace into CacheItem
                     (Id, Version, Data, ExpiresAt)
-                    values ($id, $version, zeroblob($length), $expiresAt);
-
-                    select last_insert_rowid();
+                    values ($id, $version, $data, $expiresAt)
                 """
 
             let expiresAt: obj =
@@ -89,15 +95,30 @@ let writeRow (dbContext: DbContext) (id: string) (version: int) (ttl: TimeSpan o
 
             command.Parameters.AddWithValue("$id", id) |> ignore
             command.Parameters.AddWithValue("$version", version) |> ignore
-            command.Parameters.AddWithValue("$length", data.Length) |> ignore
+            command.Parameters.AddWithValue("$data", data) |> ignore
             command.Parameters.AddWithValue("$expiresAt", expiresAt) |> ignore
 
-            let! rowidBox = command.ExecuteScalarAsync()
-            let rowid = rowidBox |> Convert.ToInt64
-
-            use writeStream = new SqliteBlob(conn, "CacheItem", "Data", rowid)
-            do! writeStream.WriteAsync(data)
+            let! _ = command.ExecuteNonQueryAsync()
+            ()
     }
+
+/// <summary>
+/// writeRow, but giving up after a second if the database is locked. Public only because the inline functions below
+/// use it; call those instead.
+/// </summary>
+let tryWriteRow (dbContext: DbContext) (id: string) (version: int) (ttl: TimeSpan option) (data: byte array) =
+    task {
+        try
+            do! writeRow dbContext id version ttl (Some 1) data
+        with DbError.DatabaseLocked ->
+            ()
+    }
+
+/// a value as writeRow takes it. Public only because the inline functions below use it.
+let inline serialize<'T> (value: 'T) =
+    let typeShape = ReflectionTypeShapeProvider.Default.GetTypeShapeOrThrow<'T>()
+    PreserveRecordFields<'T>
+    appMessagePackSerializer.Serialize(&value, typeShape)
 
 /// <summary>
 /// the cached values for the keys that have one, by key; missing, expired and other-version values are left out
@@ -131,16 +152,17 @@ let inline tryGet<'K, 'T when 'K: comparison> (dbContext: DbContext) (entry: Cac
 /// stores the value for the key; it reads as missing once the entry's ttl has passed, and purgeExpired deletes it
 /// </summary>
 let inline set<'K, 'T> (dbContext: DbContext) (entry: CacheEntry<'K, 'T>) (key: 'K) (value: 'T) =
-    task {
-        let typeShape = ReflectionTypeShapeProvider.Default.GetTypeShapeOrThrow<'T>()
-        PreserveRecordFields<'T>
-        let data = appMessagePackSerializer.Serialize(&value, typeShape)
-
-        do! writeRow dbContext (entry.Key key) entry.Version entry.Ttl data
-    }
+    writeRow dbContext (entry.Key key) entry.Version entry.Ttl None (serialize value)
 
 /// <summary>
-/// the cached value for the key, or else the one create makes, which is stored for next time
+/// like set, but for a request, which can do without storing the value: if the database is locked, it doesn't
+/// </summary>
+let inline trySet<'K, 'T> (dbContext: DbContext) (entry: CacheEntry<'K, 'T>) (key: 'K) (value: 'T) =
+    tryWriteRow dbContext (entry.Key key) entry.Version entry.Ttl (serialize value)
+
+/// <summary>
+/// the cached value for the key, or else the one create makes, which is stored for next time if the database isn't
+/// locked
 /// </summary>
 let inline getOrCreate<'K, 'T when 'K: comparison>
     (dbContext: DbContext)
@@ -153,7 +175,7 @@ let inline getOrCreate<'K, 'T when 'K: comparison>
         | Some value -> return value
         | None ->
             let! value = create ()
-            do! set dbContext entry key value
+            do! trySet dbContext entry key value
             return value
     }
 
