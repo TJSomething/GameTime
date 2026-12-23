@@ -10,7 +10,7 @@ open GameTime.Data.Migrations
 let mutable isAlreadyInitialized = false
 
 /// the Id of the last migration in safeInit: raise it when adding one
-let latestMigration = 19L
+let latestMigration = 20L
         
 /// <summary>
 /// the Id of the last migration that has run, or None for a new database
@@ -56,6 +56,7 @@ let safeInit (conn: IDbConnection) =
             do! Migrate17.Run conn
             do! Migrate18.Run conn
             do! Migrate19.Run conn
+            do! Migrate20.Run conn
             let! _ = "PRAGMA foreign_keys = ON;" |> conn.ExecuteAsync
             isAlreadyInitialized <- true
             DapperTypeHandlers.register ()

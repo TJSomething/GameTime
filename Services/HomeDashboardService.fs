@@ -28,10 +28,6 @@ type HomeDashboardService(serviceProvider: IServiceProvider, logger: ILogger<Hom
 
     static member REFRESH_DURATION_SECONDS = 60
     static member PLAYER_COUNT_MAX = 8
-        
-    [<Obsolete("This report has been removed but I'm keeping this key for reference.")>]
-    static member getReportRecentTopGamesByPlayerCountKey (count: int) =
-        $"dashboard-report:recent-most-played:players:{count}"
     
     override this.Workers = [ "Dashboard refresh", this.RefreshReports ]
 

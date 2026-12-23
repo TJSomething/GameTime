@@ -13,6 +13,7 @@
         <Compile Include="FetchMetricsTests.fs" />
         <Compile Include="ErrorReportingTests.fs" />
         <Compile Include="MaintenanceServerTests.fs" />
+        <Compile Include="MigrationTests.fs" />
     </ItemGroup>
 
     <ItemGroup>
