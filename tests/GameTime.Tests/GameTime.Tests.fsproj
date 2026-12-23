@@ -11,6 +11,7 @@
         <Compile Include="DbCacheTests.fs" />
         <Compile Include="LockedDatabaseTests.fs" />
         <Compile Include="FetchMetricsTests.fs" />
+        <Compile Include="ErrorReportingTests.fs" />
     </ItemGroup>
 
     <ItemGroup>

@@ -41,6 +41,11 @@ module Program =
                 .AddEnvironmentVariables("GAMETIME_")
                 .Build()
                 
+        configurationRoot["SentryDsn"]
+        |> Option.ofObj
+        |> Option.filter (String.IsNullOrWhiteSpace >> not)
+        |> Option.iter (ErrorReporting.configure builder.WebHost)
+
         // Shared with DbContext, since reading from a Litestream replica turns on read-only mode too
         let dbSettings = DbSettings.current ()
         let ReadOnly = dbSettings.ReadOnly

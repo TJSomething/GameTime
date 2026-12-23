@@ -49,6 +49,7 @@
         <Compile Include="Data\DbContext.fs" />
         <Compile Include="Data\DbCache.fs" />
         <Compile Include="Services\AppConfig.fs" />
+        <Compile Include="Services\ErrorReporting.fs" />
         <Compile Include="Services\Internal\FetchMetrics.fs" />
         <Compile Include="Services\Internal\XmlFetcher.fs" />
         <Compile Include="Services\Internal\PlayStats.fs" />
@@ -95,6 +96,7 @@
         <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.8" />
         <PackageReference Include="Nerdbank.MessagePack" Version="1.4.104" />
         <PackageReference Include="prometheus-net.AspNetCore" Version="8.2.1" />
+        <PackageReference Include="Sentry.AspNetCore" Version="7.1.0" />
         <PackageReference Include="Thoth.Json.Core" Version="0.10.1" />
         <PackageReference Include="Thoth.Json.Core.Auto" Version="0.2.0" />
         <PackageReference Include="Thoth.Json.System.Text.Json" Version="0.5.0" />
