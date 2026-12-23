@@ -89,8 +89,9 @@ Application-specific settings are set with settings.json or with the `GAMETIME_`
 - `BggBackendToken`: the token for the backend to call BGG
 - `PrometheusMetricPort`: the port where Prometheus metrics are advertised. Defaults to 9090
 - `SentryDsn`: a [Sentry](https://sentry.io) DSN to report errors to (default: none, which turns reporting off). It
-  gets unhandled exceptions and logged errors, each at most once an hour while it keeps happening, without cookies,
-  query strings or IP addresses. Error messages can still contain a BGG username.
+  gets unhandled exceptions and logged errors, each at most once an hour while it keeps happening, without visitors'
+  cookies, query strings or IP addresses. Values logged with an error are sent too, as tags, and can include a BGG
+  username or the full URL of a request to BGG.
 - `ReadOnly`: when `true`, serve what's already in the database without changing it (default: `false`). The database
   is opened read-only, nothing is fetched from BGG, the dashboard isn't refreshed, stats that aren't cached are
   worked out on each request, and every POST but login and logout (refresh, reports, registration) gets a 503.

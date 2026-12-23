@@ -94,7 +94,8 @@ type XmlFetcher(logger: ILogger, config: AppConfig) =
                         requestDelay <- requestDelay * 2
 
                         logger.LogWarning(
-                            $"Received 429 Too Many Requests. Retrying with backoff (delay: {requestDelay} ms)..."
+                            "Received 429 Too Many Requests. Retrying with backoff (delay: {Delay} ms)...",
+                            requestDelay
                         )
 
                         return None
@@ -106,7 +107,7 @@ type XmlFetcher(logger: ILogger, config: AppConfig) =
                         return None
                     | _ ->
                         // Handle other status codes (e.g., 500, 404) don't require increased delay
-                        logger.LogError($"Error: Status code %d{int response.StatusCode}")
+                        logger.LogError("BGG returned status {StatusCode} for {Url}", int response.StatusCode, url)
 
                         return None
                 finally
