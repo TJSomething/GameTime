@@ -104,6 +104,8 @@
     
     <ItemGroup>
         <TrimmerRootAssembly Include="FSharp.Core" />
+        <!-- Our records are read and built by reflection: PolyType for DbCache, Dapper for queries -->
+        <TrimmerRootAssembly Include="GameTime" />
         <TrimmerRootAssembly Include="Dapper.FSharp" />
         <TrimmerRootDescriptor Include="linker.xml" />
     </ItemGroup>

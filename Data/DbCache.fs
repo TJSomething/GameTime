@@ -6,6 +6,7 @@
 module GameTime.Data.DbCache
 
 open System
+open System.Diagnostics.CodeAnalysis
 open System.IO
 open System.Threading.Tasks
 open Nerdbank.MessagePack
@@ -18,8 +19,11 @@ open GameTime.Data.Entities
 /// one kind of cached value. Define it once, next to the code that owns it, so every read and write of that kind
 /// agrees on its key, version and lifetime. A record used as 'T must be CLIMutable: without a parameterless constructor,
 /// PolyType builds it through ValueTuple fields that trimming removes, so caching it fails only in published builds.
+///
+/// PolyType also finds 'T's members by reflection, which trimming can't see; the attribute has it keep them. It doesn't
+/// reach the types of those members, which are kept because GameTime.fsproj roots the whole assembly.
 /// </summary>
-type CacheEntry<'K, 'T> =
+type CacheEntry<'K, [<DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)>] 'T> =
     { /// The CacheItem.Id for a key; it must never collide with another entry's
       Key: 'K -> string
       /// Bump when 'T changes shape: rows of another version read as missing
@@ -33,10 +37,9 @@ let appMessagePackSerializer = MessagePackSerializer().WithAssumedDateTimeKind(D
 let nowUnixSeconds () = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
 
 /// <summary>
-/// reads the live rows for the given IDs and version, passing each ID and its data to handle. Public only because the
-/// inline functions below use it; call those instead.
+/// reads the live rows for the given IDs and version, passing each ID and its data to handle
 /// </summary>
-let readRows (dbContext: DbContext) (ids: string list) (version: int) (handle: string -> Stream -> unit) =
+let private readRows (dbContext: DbContext) (ids: string list) (version: int) (handle: string -> Stream -> unit) =
     task {
         if not ids.IsEmpty then
             use command = dbContext.GetConnection().CreateCommand()
@@ -64,10 +67,10 @@ let readRows (dbContext: DbContext) (ids: string list) (version: int) (handle: s
 
 /// <summary>
 /// stores serialized data under an ID, replacing what was there; in read-only mode it stores nothing, so values are
-/// computed on every request instead. Public only because the inline functions below use it; call those instead.
+/// computed on every request instead
 /// </summary>
 /// <param name="lockTimeoutSeconds">how long to wait if the database is locked, or None for the usual time</param>
-let writeRow
+let private writeRow
     (dbContext: DbContext)
     (id: string)
     (version: int)
@@ -102,31 +105,17 @@ let writeRow
             ()
     }
 
-/// <summary>
-/// writeRow, but giving up after a second if the database is locked. Public only because the inline functions below
-/// use it; call those instead.
-/// </summary>
-let tryWriteRow (dbContext: DbContext) (id: string) (version: int) (ttl: TimeSpan option) (data: byte array) =
-    task {
-        try
-            do! writeRow dbContext id version ttl (Some 1) data
-        with DbError.DatabaseLocked ->
-            ()
-    }
-
-/// a value as writeRow takes it. Public only because the inline functions below use it.
-let inline serialize<'T> (value: 'T) =
+/// a value as writeRow takes it
+let private serialize<'T> (value: 'T) =
     let typeShape = ReflectionTypeShapeProvider.Default.GetTypeShapeOrThrow<'T>()
-    PreserveRecordFields<'T>
     appMessagePackSerializer.Serialize(&value, typeShape)
 
 /// <summary>
 /// the cached values for the keys that have one, by key; missing, expired and other-version values are left out
 /// </summary>
-let inline getMany<'K, 'T when 'K: comparison> (dbContext: DbContext) (entry: CacheEntry<'K, 'T>) (keys: 'K list) =
+let getMany<'K, 'T when 'K: comparison> (dbContext: DbContext) (entry: CacheEntry<'K, 'T>) (keys: 'K list) =
     task {
         let typeShape = ReflectionTypeShapeProvider.Default.GetTypeShapeOrThrow<'T>()
-        PreserveRecordFields<'T>
 
         let keysById = keys |> List.map (fun k -> entry.Key k, k) |> Map.ofList
         let mutable values = Map.empty
@@ -142,7 +131,7 @@ let inline getMany<'K, 'T when 'K: comparison> (dbContext: DbContext) (entry: Ca
 /// <summary>
 /// the cached value for the key, or None if it's missing, expired or another version
 /// </summary>
-let inline tryGet<'K, 'T when 'K: comparison> (dbContext: DbContext) (entry: CacheEntry<'K, 'T>) (key: 'K) =
+let tryGet<'K, 'T when 'K: comparison> (dbContext: DbContext) (entry: CacheEntry<'K, 'T>) (key: 'K) =
     task {
         let! values = getMany dbContext entry [ key ]
         return values.TryFind key
@@ -151,20 +140,26 @@ let inline tryGet<'K, 'T when 'K: comparison> (dbContext: DbContext) (entry: Cac
 /// <summary>
 /// stores the value for the key; it reads as missing once the entry's ttl has passed, and purgeExpired deletes it
 /// </summary>
-let inline set<'K, 'T> (dbContext: DbContext) (entry: CacheEntry<'K, 'T>) (key: 'K) (value: 'T) =
+let set<'K, 'T> (dbContext: DbContext) (entry: CacheEntry<'K, 'T>) (key: 'K) (value: 'T) =
     writeRow dbContext (entry.Key key) entry.Version entry.Ttl None (serialize value)
 
 /// <summary>
-/// like set, but for a request, which can do without storing the value: if the database is locked, it doesn't
+/// like set, but for a request, which can do without storing the value: if the database stays locked for a second, it
+/// gives up
 /// </summary>
-let inline trySet<'K, 'T> (dbContext: DbContext) (entry: CacheEntry<'K, 'T>) (key: 'K) (value: 'T) =
-    tryWriteRow dbContext (entry.Key key) entry.Version entry.Ttl (serialize value)
+let trySet<'K, 'T> (dbContext: DbContext) (entry: CacheEntry<'K, 'T>) (key: 'K) (value: 'T) =
+    task {
+        try
+            do! writeRow dbContext (entry.Key key) entry.Version entry.Ttl (Some 1) (serialize value)
+        with DbError.DatabaseLocked ->
+            ()
+    }
 
 /// <summary>
 /// the cached value for the key, or else the one create makes, which is stored for next time if the database isn't
 /// locked
 /// </summary>
-let inline getOrCreate<'K, 'T when 'K: comparison>
+let getOrCreate<'K, 'T when 'K: comparison>
     (dbContext: DbContext)
     (entry: CacheEntry<'K, 'T>)
     (key: 'K)
