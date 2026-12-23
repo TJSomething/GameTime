@@ -49,6 +49,7 @@
         <Compile Include="Data\DbContext.fs" />
         <Compile Include="Data\DbCache.fs" />
         <Compile Include="Services\AppConfig.fs" />
+        <Compile Include="Services\Internal\FetchMetrics.fs" />
         <Compile Include="Services\Internal\XmlFetcher.fs" />
         <Compile Include="Services\Internal\PlayStats.fs" />
         <Compile Include="Services\Internal\ActiveJobTracker.fs" />

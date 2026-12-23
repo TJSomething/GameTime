@@ -80,7 +80,7 @@ type XmlFetcher(logger: ILogger, config: AppConfig) =
                     if (safeRequestWait.TotalMilliseconds > 0.0) then
                         do! Task.Delay(safeRequestWait) // Throttle the request with a delay
 
-                    use! response = client.GetAsync(url)
+                    use! response = FetchMetrics.getFromBgg client url (priority = FetchPriority.UserRequested)
 
                     match response.StatusCode with
                     | System.Net.HttpStatusCode.OK ->

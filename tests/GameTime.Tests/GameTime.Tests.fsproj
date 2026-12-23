@@ -10,6 +10,7 @@
     <ItemGroup>
         <Compile Include="DbCacheTests.fs" />
         <Compile Include="LockedDatabaseTests.fs" />
+        <Compile Include="FetchMetricsTests.fs" />
     </ItemGroup>
 
     <ItemGroup>

@@ -175,7 +175,7 @@ module Program =
             controller.ListingHead(id = id)))
         
         app.MapPost("/game/{id}/refresh", Func<int, GameFetcherService, AppConfig, HttpContext, IResult>(fun id fetcher config context ->
-            fetcher.EnqueueFetch(id)
+            fetcher.EnqueueRefresh(id)
             context.Response.Headers.Location = StringValues($"{config.PathBase}/game/{id}")
             Results.StatusCode(303)))
         

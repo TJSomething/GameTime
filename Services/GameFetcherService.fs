@@ -34,7 +34,9 @@ type GameFetcherService(serviceProvider: IServiceProvider, logger: ILogger<GameF
     let gameIdleProcessor =
         GameIdleProcessor(
             serviceProvider = serviceProvider,
-            enqueue = (fun id kind -> gameInitializationProcessor.Enqueue(id, kind)),
+            enqueue = (fun id kind ->
+                FetchMetrics.gameQueuedByIdle ()
+                gameInitializationProcessor.Enqueue(id, kind)),
             getActiveJobCount = jobTracker.GetJobCount,
             fetcher = fetcher
         )
@@ -43,17 +45,32 @@ type GameFetcherService(serviceProvider: IServiceProvider, logger: ILogger<GameF
         CollectionFetchProcessor(
             fetcher = fetcher,
             logger = serviceProvider.GetRequiredService<ILogger<CollectionFetchProcessor>>(),
-            enqueueGame = (fun id kind -> gameInitializationProcessor.Enqueue(id, kind)),
+            enqueueGame = (fun id kind ->
+                FetchMetrics.gameQueuedByCollection ()
+                gameInitializationProcessor.Enqueue(id, kind)),
             serviceProvider = serviceProvider
         )
 
+    do
+        FetchMetrics.watchQueue "games" (fun () -> gameInitializationProcessor.QueueLength)
+        FetchMetrics.watchQueue "plays" (fun () -> playFetchQueue.Reader.Count)
+        FetchMetrics.watchQueue "collections" (fun () -> collectionFetchProcessor.QueueLength)
+
     /// <summary>
-    /// queues a game to be fetched.
+    /// queues a game to be fetched because its page was visited without the data to show
     /// </summary>
     /// <param name="id">the BGG game ID</param>
     member this.EnqueueFetch(id: int) =
+        FetchMetrics.gameQueuedByPage ()
         gameInitializationProcessor.EnqueueFetch(id)
 
+    /// <summary>
+    /// queues a game to be fetched again because a visitor asked for that
+    /// </summary>
+    /// <param name="id">the BGG game ID</param>
+    member this.EnqueueRefresh(id: int) =
+        FetchMetrics.gameQueuedByRefresh ()
+        gameInitializationProcessor.EnqueueFetch(id)
 
     /// <summary>
     /// queues a BGG user's owned games to be fetched into DbCache, unless that's already under way; the games GameTime
@@ -61,7 +78,10 @@ type GameFetcherService(serviceProvider: IServiceProvider, logger: ILogger<GameF
     /// </summary>
     /// <param name="username">a BGG username, as BggCollection.normalizeUsername returns it</param>
     member this.StartCollectionFetch(username: string) =
-        collectionFetchProcessor.Enqueue(username)
+        if collectionFetchProcessor.Enqueue(username) then
+            FetchMetrics.collectionMissed ()
+        else
+            FetchMetrics.collectionPending ()
 
     /// <summary>
     /// checks the number of games processing ahead of the game given in the queue

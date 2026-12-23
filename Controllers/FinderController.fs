@@ -59,6 +59,7 @@ type FinderController(dbContext: DbContext, gameFetcher: GameFetcherService, con
             | None -> return NoCollection, Some None
             | Some username ->
                 let! cached = DbCache.tryGet dbContext BggCollection.Cache username
+                if cached.IsSome then FetchMetrics.collectionCached ()
 
                 match cached with
                 | Some c when not c.Found -> return CollectionNotFound username, None

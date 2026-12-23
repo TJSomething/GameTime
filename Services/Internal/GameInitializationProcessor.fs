@@ -285,6 +285,9 @@ type GameInitializationProcessor
                     return false
         }
 
+    /// The number of games queued but not started
+    member this.QueueLength = jobQueue.Reader.Count
+
     /// BGG's thing API takes at most this many IDs per request
     static member THING_BATCH_SIZE = 20
 

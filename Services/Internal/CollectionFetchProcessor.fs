@@ -33,6 +33,7 @@ type CollectionFetchProcessor
         task {
             let! xml = fetcher.downloadXmlAsync(BggCollection.url username, FetchPriority.UserRequested)
             let collection = BggCollection.parse username xml
+            FetchMetrics.collectionFetched collection.Found
 
             // Fresh scope per collection so nothing resolved here outlives it
             use scope = serviceProvider.CreateAsyncScope()
@@ -66,6 +67,7 @@ type CollectionFetchProcessor
             try
                 do! fetchCollection username
             with ex ->
+                FetchMetrics.collectionFailed ()
                 logger.LogError(ex, "Error fetching {Username}'s collection", username)
         }
 
@@ -81,9 +83,14 @@ type CollectionFetchProcessor
         }
 
     /// <summary>
-    /// queues a collection to be fetched, unless it's already queued or being fetched
+    /// queues a collection to be fetched, unless it's already queued or being fetched; false if it was
     /// </summary>
     /// <param name="username">a BGG username, as BggCollection.normalizeUsername returns it</param>
     member this.Enqueue(username: string) =
         if lock pending (fun () -> pending.Add(BggCollection.Cache.Key username)) then
-            queue.Writer.TryWrite(username) |> ignore
+            queue.Writer.TryWrite(username)
+        else
+            false
+
+    /// The number of collections queued but not started
+    member this.QueueLength = queue.Reader.Count
