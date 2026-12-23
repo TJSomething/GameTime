@@ -74,6 +74,10 @@ closed account registration without needing to build any UI or permission
 system for it. I didn't really want to build that much functionality when it's
 unlikely I'll need more than one account.
 
+When a new version has database migrations to run, `MaintenanceServer` answers
+in the real server's place until they finish: a "GameTime is being updated" page
+with a 503, or a 200 for the `HEAD` requests that status checks use.
+
 ## Configuration
 
 Application-specific settings are set with settings.json or with the `GAMETIME_` environment variable prefix:

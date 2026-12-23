@@ -12,6 +12,26 @@ let mutable isAlreadyInitialized = false
 /// the Id of the last migration in safeInit: raise it when adding one
 let latestMigration = 19L
         
+/// <summary>
+/// the Id of the last migration that has run, or None for a new database
+/// </summary>
+let private lastApplied (conn: IDbConnection) =
+    let hasTable =
+        conn.ExecuteScalar<int64>("select count(*) from sqlite_master where type = 'table' and name = 'Migration'") > 0L
+
+    if hasTable then
+        conn.ExecuteScalar<System.Nullable<int64>>("select max(Id) from Migration") |> Option.ofNullable
+    else
+        None
+
+/// <summary>
+/// whether safeInit would change the database
+/// </summary>
+let needsMigration (conn: IDbConnection) =
+    match lastApplied conn with
+    | Some id -> id < latestMigration
+    | None -> true
+
 let safeInit (conn: IDbConnection) =
     task {
         if isAlreadyInitialized |> not then
@@ -47,10 +67,8 @@ let safeInit (conn: IDbConnection) =
 /// sets up Dapper without migrating, for read-only mode, after checking that every migration has already run
 /// </summary>
 let initWithoutMigrating (conn: IDbConnection) =
-    let applied = conn.ExecuteScalar<System.Nullable<int64>>("select max(Id) from Migration")
-    
-    if not applied.HasValue || applied.Value < latestMigration then
-        let appliedText = if applied.HasValue then $"{applied.Value}" else "none"
+    if needsMigration conn then
+        let appliedText = lastApplied conn |> Option.map string |> Option.defaultValue "none"
         failwith
             $"Read-only mode needs a migrated database, but the last migration applied is {appliedText} \
               and the latest is {latestMigration}. Run once without read-only mode to migrate it."

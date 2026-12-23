@@ -224,7 +224,12 @@ module Program =
             else
                 // The server can't start without these, so wait out a locked database instead of failing
                 conn.DefaultTimeout <- 300
-                MigrationRunner.safeInit conn)
+                let migrate () = MigrationRunner.safeInit conn
+
+                if MigrationRunner.needsMigration conn then
+                    MaintenanceServer.runDuring args PathBase migrate
+                else
+                    migrate ())
 
         app.Run()
 

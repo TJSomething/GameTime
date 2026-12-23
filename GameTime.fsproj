@@ -72,6 +72,7 @@
         <Compile Include="Services\ReportProcessor.fs" />
         <Compile Include="Services\AppMetricsService.fs" />
         <Compile Include="Views\BaseView.fs" />
+        <Compile Include="Services\MaintenanceServer.fs" />
         <Compile Include="Views\HomeView.fs" />
         <Compile Include="Views\LoginView.fs" />
         <Compile Include="Views\ListingView.fs" />
