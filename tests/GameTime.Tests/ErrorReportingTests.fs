@@ -72,3 +72,26 @@ let ``errors are sent without the information logged before them`` () =
         Assert.Contains("a warning", transport.Sent)
         Assert.DoesNotContain("secret-link", transport.Sent)
     }
+
+[<Fact>]
+let ``each status from BGG is sent once, whatever the URL`` () =
+    task {
+        let transport = RecordingTransport()
+        let builder = WebApplication.CreateSlimBuilder()
+        configure builder.WebHost "http://key@sentry.invalid/1"
+        builder.Services.PostConfigure<SentryAspNetCoreOptions>(fun (o: SentryAspNetCoreOptions) -> o.Transport <- transport)
+        |> ignore
+        use app = builder.Build()
+
+        // The same message as XmlFetcher's
+        for status, url in [ 500, "https://bgg.invalid/a"; 500, "https://bgg.invalid/b"; 401, "https://bgg.invalid/c" ] do
+            app.Logger.LogError("BGG returned status {StatusCode} for {Url}", status, url)
+
+        do! app.Services.GetRequiredService<IHub>().FlushAsync(TimeSpan.FromSeconds 5.0)
+
+        // Only the tags count: a skipped error still shows up among the log lines before the next one
+        let sentFor url = transport.Sent.Contains $"\"Url\":\"{url}\""
+        Assert.True(sentFor "https://bgg.invalid/a")
+        Assert.False(sentFor "https://bgg.invalid/b")
+        Assert.True(sentFor "https://bgg.invalid/c")
+    }

@@ -25,11 +25,18 @@ type RepeatFilter(interval: TimeSpan) =
                 lastSent[key] <- now
                 true)
 
-/// What makes two events the same error: where it was logged or requested, and the exception
+/// What makes two events the same error: where it was logged or requested, the exception, and the status if a request to
+/// BGG got one, so that an outage doesn't hide a rejected token. Other logged values, such as URLs, don't count.
 let repeatKey (event: SentryEvent) =
     let message = event.Message |> Option.ofObj |> Option.map (fun m -> m.Message |> Option.ofObj |> Option.defaultValue m.Formatted)
     let error = event.Exception |> Option.ofObj |> Option.map (fun e -> $"{e.GetType().FullName}: {e.Message}")
-    String.Join("\n", [ event.Logger; event.TransactionName; Option.toObj message; Option.toObj error ])
+    // Sentry makes tags of the values logged with the error
+    let status =
+        match event.Tags.TryGetValue "StatusCode" with
+        | true, status -> status
+        | _ -> null
+
+    String.Join("\n", [ event.Logger; event.TransactionName; Option.toObj message; Option.toObj error; status ])
 
 /// Removes what could identify a visitor or hold a secret: the query string, which can have a password reset code, and
 /// every header but User-Agent. Sentry leaves in some of those, such as the visitor's address from the proxy.
