@@ -243,11 +243,11 @@ type FinderView =
                       input [ _type "checkbox"; _name "expansions"; _value "on"; if query.IncludeExpansions then _checked ]
                       str "Include expansions"
                   ]
-                  label [ _for "finder-collection" ] [ str "Only games owned by" ]
+                  label [ _id "finder-collection-label"; _for "finder-collection" ] [ str "Only games owned by" ]
                   // find.js searches when this is submitted rather than on each keystroke, so a half-typed name
                   // doesn't fetch someone else's collection. The button says so, and find.js fills it in while
                   // there's a name to apply.
-                  div [ attr "role" "group" ] [
+                  div [ _id "finder-collection-group"; attr "role" "group" ] [
                       input [ _type "text"
                               _id "finder-collection"
                               _name "collection"
@@ -266,13 +266,20 @@ type FinderView =
                   small [ _id "finder-collection-help" ] [ str "Press Enter or Apply to filter by this collection." ]
                   noscript [] [ button [ _type "submit" ] [ str "Search" ] ]
               ]
-              // Pico only styles helper text that follows an input, so the username's hint after its group gets the
+              // The finder collection label, search box, and help should be set apart from the expansion checkbox above
+              // it. Pico only styles helper text that follows an input, so the username's hint after its group gets the
               // same here: tucked under the field and set apart from the results below. find.js marks the results
               // stale while the form describes another search than the one they're for.
               style [] [
                   rawText
-                      "#finder [role=group] + small { display: block; margin-top: calc(var(--pico-spacing) * -0.75);
-                                                       color: var(--pico-muted-color) }
+                      "#finder-collection-label {
+                           margin-top: calc(var(--pico-spacing));
+                       }
+                       #finder-collection-help {
+                           display: block;
+                           margin-top: calc(var(--pico-spacing) * -0.75);
+                           color: var(--pico-muted-color)
+                       }
                        #finder { margin-bottom: calc(var(--pico-spacing) * 2) }
                        #results { transition: opacity 0.15s, filter 0.15s }
                        #results.stale { opacity: 0.45; filter: grayscale(1) }
