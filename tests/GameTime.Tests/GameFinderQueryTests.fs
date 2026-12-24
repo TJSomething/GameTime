@@ -43,7 +43,7 @@ let ``trending ranks games by their last 3 complete months against the 9 before`
         addGame conn 4 "Outside" [ 0, 1000; 1, 1; 13, 1000 ]
 
         use db = new DbContext()
-        let search sort = GameFinderQuery(db).Search(4, 50, 30, 90, sort, true, None)
+        let search sort = GameFinderQuery(db).Search({ GameFinderSearch.Default with Sort = sort }, None)
         let! trending = search Trending
         let! popular = search Popular
 

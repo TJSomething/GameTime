@@ -17,6 +17,7 @@
         <Compile Include="MigrationTests.fs" />
         <Compile Include="GameFinderQueryTests.fs" />
         <Compile Include="GameSearchTests.fs" />
+        <Compile Include="FinderCacheTests.fs" />
     </ItemGroup>
 
     <ItemGroup>

@@ -64,6 +64,7 @@
         <Compile Include="Services\Internal\CollectionFetchProcessor.fs" />
         <Compile Include="Services\SupervisedService.fs" />
         <Compile Include="Services\HomeDashboardService.fs" />
+        <Compile Include="Services\FinderCacheService.fs" />
         <Compile Include="Services\DbCacheCleanupService.fs" />
         <Compile Include="Services\GameFetcherService.fs" />
         <Compile Include="Services\Identity\AppUserStore.fs" />

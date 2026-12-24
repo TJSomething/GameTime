@@ -9,9 +9,7 @@ open Giraffe.ViewEngine
 open Microsoft.AspNetCore.Http
 
 type FinderController(dbContext: DbContext, gameFetcher: GameFetcherService, config: AppConfig) =
-    static let DEFAULT_PLAYERS = 4
-    static let DEFAULT_MIN = 30
-    static let DEFAULT_MAX = 90
+    static let DEFAULT = GameFinderSearch.Default
     static let MAX_PLAYERS = 12
     static let MAX_MINUTES = 24 * 60
 
@@ -21,25 +19,25 @@ type FinderController(dbContext: DbContext, gameFetcher: GameFetcherService, con
             | true, v -> v
             | _ -> d
 
-        let players = intParam "players" DEFAULT_PLAYERS |> max 1 |> min MAX_PLAYERS
-        let minTime = intParam "min" DEFAULT_MIN |> max 0 |> min MAX_MINUTES
-        let maxTime = intParam "max" DEFAULT_MAX |> max 0 |> min MAX_MINUTES
+        let players = intParam "players" DEFAULT.PlayerCount |> max 1 |> min MAX_PLAYERS
+        let minTime = intParam "min" DEFAULT.MinTime |> max 0 |> min MAX_MINUTES
+        let maxTime = intParam "max" DEFAULT.MaxTime |> max 0 |> min MAX_MINUTES
         let speed = string q["speed"]
         let sort = string q["sort"]
-        // On unless the form says otherwise: it sends "off" from a hidden field, then "on" if the box is checked
+        // The form sends "off" from a hidden field, then "on" if the box is checked
         let includeExpansions =
             let values = q["expansions"]
-            values.Count = 0 || values |> Seq.contains "on"
+            if values.Count = 0 then DEFAULT.IncludeExpansions else values |> Seq.contains "on"
 
         let speed =
             FinderView.Speeds
             |> List.tryFind (fun s -> s.Key = speed)
-            |> Option.defaultWith (fun () -> FinderView.Speeds |> List.find (fun s -> s.Key = "typical"))
+            |> Option.defaultWith (fun () -> FinderView.Speeds |> List.find (fun s -> s.Percentile = DEFAULT.Percentile))
 
         let sort =
             FinderView.SortOptions
             |> List.tryFind (fun o -> o.Key = sort)
-            |> Option.defaultValue (List.head FinderView.SortOptions)
+            |> Option.defaultWith (fun () -> FinderView.SortOptions |> List.find (fun o -> o.Sort = DEFAULT.Sort))
 
         { Players = players
           Speed = speed
@@ -80,17 +78,23 @@ type FinderController(dbContext: DbContext, gameFetcher: GameFetcherService, con
 
             match filter with
             | Some collectionIds ->
-                let! results =
-                    GameFinderQuery(dbContext).Search(
-                        query.Players,
-                        query.Speed.Percentile,
-                        query.MinTime,
-                        query.MaxTime,
-                        query.Sort.Sort,
-                        query.IncludeExpansions,
-                        collectionIds)
+                let search =
+                    { PlayerCount = query.Players
+                      Percentile = query.Speed.Percentile
+                      MinTime = query.MinTime
+                      MaxTime = query.MaxTime
+                      Sort = query.Sort.Sort
+                      IncludeExpansions = query.IncludeExpansions }
 
-                return collection, results
+                if search = DEFAULT && collectionIds.IsNone then
+                    let! report =
+                        DbCache.getOrCreate dbContext FinderCacheService.Cache () (fun () ->
+                            FinderCacheService.RunDefaultSearch dbContext)
+
+                    return collection, List.ofArray report.Results
+                else
+                    let! results = GameFinderQuery(dbContext).Search(search, collectionIds)
+                    return collection, results
             | None -> return collection, []
         }
 

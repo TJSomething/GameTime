@@ -49,6 +49,28 @@ type GameFinderSort =
     /// Shortest estimated time first
     | Shortest
 
+type GameFinderSearch =
+    { PlayerCount: int
+      /// Which percentile of logged play times to go by
+      Percentile: int
+      MinTime: int
+      MaxTime: int
+      Sort: GameFinderSort
+      IncludeExpansions: bool }
+
+    /// What the finder shows before anything is changed. FinderCacheService keeps its results ready.
+    static member Default =
+        { PlayerCount = 4
+          Percentile = 50
+          MinTime = 30
+          MaxTime = 90
+          Sort = Popular
+          IncludeExpansions = true }
+
+/// Finder results as they're cached
+[<CLIMutable>]
+type GameFinderReport = { Results: GameFinderResult array }
+
 type GameFinderQuery(dbContext: DbContext) =
     // Fixed clauses only: ORDER BY can't be parameterized, so never build this from user input
     static let orderBy =
@@ -102,16 +124,7 @@ WHERE NOT EXISTS (SELECT 1 FROM Game g WHERE g.Id = j.value AND g.UpdateFinished
             {| Ids = JsonSerializer.Serialize(gameIds) |})
 
     /// <param name="collectionIds">when given, only these games: a user's collection</param>
-    member this.Search
-        (
-            playerCount: int,
-            percentile: int,
-            minTime: int,
-            maxTime: int,
-            sort: GameFinderSort,
-            includeExpansions: bool,
-            collectionIds: int array option
-        ) =
+    member this.Search(search: GameFinderSearch, collectionIds: int array option) =
         task {
             let conn = dbContext.GetConnection()
 
@@ -189,18 +202,18 @@ WHERE g.Title IS NOT NULL
   AND (g.BoxMaxPlayers IS NULL OR g.BoxMaxPlayers = 0 OR g.BoxMaxPlayers >= @PlayerCount)
   -- Drop games the community says not to play at this count
   AND (v.GameId IS NULL OR v.Best + v.Recommended >= v.NotRecommended)
-ORDER BY {orderBy sort}
+ORDER BY {orderBy search.Sort}
 LIMIT @MaxResults
                     """,
-                    {| PlayerCount = playerCount
-                       Percentile = percentile
-                       MinTime = minTime
-                       MaxTime = maxTime
+                    {| PlayerCount = search.PlayerCount
+                       Percentile = search.Percentile
+                       MinTime = search.MinTime
+                       MaxTime = search.MaxTime
                        MinPlays = GameFinderQuery.MIN_PLAYS
                        RecentMonths = GameFinderQuery.RECENT_MONTHS
                        LatestMonths = GameFinderQuery.LATEST_MONTHS
                        MaxResults = GameFinderQuery.MAX_RESULTS
-                       IncludeExpansions = includeExpansions
+                       IncludeExpansions = search.IncludeExpansions
                        // A JSON array, or null for no collection filter
                        CollectionIds =
                            match collectionIds with

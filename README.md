@@ -93,8 +93,8 @@ Application-specific settings are set with settings.json or with the `GAMETIME_`
   cookies, query strings or IP addresses. Values logged with an error are sent too, as tags, and can include a BGG
   username or the full URL of a request to BGG.
 - `ReadOnly`: when `true`, serve what's already in the database without changing it (default: `false`). The database
-  is opened read-only, nothing is fetched from BGG, the dashboard isn't refreshed, stats that aren't cached are
-  worked out on each request, and every POST but login and logout (refresh, reports, registration) gets a 503.
+  is opened read-only, nothing is fetched from BGG, the dashboard and the finder's default search aren't
+  refreshed, stats and searches that aren't cached are worked out on each request, and every POST but login and logout (refresh, reports, registration) gets a 503.
   Migrations don't run, so the server won't start unless the database has already been migrated.
 - `LitestreamReplicaUrl`: read the database from this [Litestream](https://litestream.io) replica, such as
   `s3://bucket?endpoint=...`, instead of a local file. This turns on `ReadOnly`, and the `Data Source` in
