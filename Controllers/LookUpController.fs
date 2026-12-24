@@ -11,7 +11,7 @@ open GameTime.Data
 open GameTime.Services
 open Microsoft.Extensions.Logging
 
-type HomeController(dbContext: DbContext, config: AppConfig, logger: ILogger<HomeController>) =
+type LookUpController(dbContext: DbContext, config: AppConfig, logger: ILogger<LookUpController>) =
     member this.Index() =
         task {
             let! gameCount =
@@ -43,7 +43,7 @@ type HomeController(dbContext: DbContext, config: AppConfig, logger: ILogger<Hom
                         statusCode = 200,
                         contentType = "text/html",
                         content = (
-                            HomeView.Render(
+                            LookUpView.Render(
                                 pathBase = config.PathBase,
                                 gameCount = gameCount.Count,
                                 recentGames = recentGames.Games,

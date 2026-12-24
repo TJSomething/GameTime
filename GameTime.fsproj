@@ -74,13 +74,13 @@
         <Compile Include="Services\AppMetricsService.fs" />
         <Compile Include="Views\BaseView.fs" />
         <Compile Include="Services\MaintenanceServer.fs" />
-        <Compile Include="Views\HomeView.fs" />
+        <Compile Include="Views\LookUpView.fs" />
         <Compile Include="Views\LoginView.fs" />
         <Compile Include="Views\ListingView.fs" />
         <Compile Include="Views\ReportView.fs" />
         <Compile Include="Views\FinderView.fs" />
         <Compile Include="Controllers\GameController.fs" />
-        <Compile Include="Controllers\HomeController.fs" />
+        <Compile Include="Controllers\LookUpController.fs" />
         <Compile Include="Controllers\LoginController.fs" />
         <Compile Include="Controllers\ReportController.fs" />
         <Compile Include="Controllers\FinderController.fs" />

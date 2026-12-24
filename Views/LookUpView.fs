@@ -3,8 +3,8 @@ namespace GameTime.Views
 open GameTime.Data.Entities
 open Giraffe.ViewEngine
 
-/// The game look-up page. It used to be the home page, which is now the finder.
-type HomeView =
+/// The game look-up page
+type LookUpView =
     static let renderGame (id: int) (title: string option) (year: int option) =
         li
             []

@@ -122,7 +122,7 @@ module Program =
             
         builder.Services.AddSingleton<AppMetricsService>()
         builder.Services.AddHostedService<AppMetricsService>(_.GetRequiredService<AppMetricsService>())
-        builder.Services.AddScoped<HomeController>()
+        builder.Services.AddScoped<LookUpController>()
         builder.Services.AddScoped<GameController>()
         builder.Services.AddScoped<LoginController>()
         builder.Services.AddScoped<ReportController>()
@@ -188,7 +188,7 @@ module Program =
             context.Response.Headers.Location = StringValues($"{config.PathBase}/game/{id}")
             Results.StatusCode(303)))
         
-        app.MapGet("/lookup", Func<HomeController, Task<IResult>>(_.Index()))
+        app.MapGet("/lookup", Func<LookUpController, Task<IResult>>(_.Index()))
 
         app.MapMethods("/lookup", ["HEAD"], Func<IResult>(fun () -> Results.Ok()))
 

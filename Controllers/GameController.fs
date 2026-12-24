@@ -243,7 +243,7 @@ type GameController(dbContext: DbContext, gameFetcher: GameFetcherService, confi
                 )
         }
 
-    /// The home page's result for a search by ID, as a list item. Only reads the database: a game that isn't loaded
+    /// The look-up page's result for a search by ID, as a list item. Only reads the database: a game that isn't loaded
     /// yet is listed by its number, and opening it fetches it.
     member this.SearchResult(id: int) =
         task {
@@ -267,7 +267,7 @@ type GameController(dbContext: DbContext, gameFetcher: GameFetcherService, confi
                         statusCode = 200,
                         contentType = "text/html",
                         content =
-                            HomeView.RenderSearchResult(
+                            LookUpView.RenderSearchResult(
                                 id,
                                 game |> Option.bind _.Title,
                                 game |> Option.bind _.YearPublished))

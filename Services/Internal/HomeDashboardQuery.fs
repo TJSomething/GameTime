@@ -12,7 +12,7 @@ type GameListReport = { Games: Game seq }
 [<CLIMutable>]
 type GameCountReport = { Count: int64 }
 
-/// The home page's game lists, each cached as a GameListReport
+/// The look-up page's game lists, each cached as a GameListReport
 type DashboardList =
     | RecentGames
     | RandomGames
