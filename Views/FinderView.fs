@@ -52,6 +52,7 @@ type FinderView =
 
     static member SortOptions =
         [ { Key = "popular"; Label = "Most played lately"; Description = "most played lately at this count"; Sort = Popular }
+          { Key = "trending"; Label = "Trending"; Description = "trending at this count"; Sort = Trending }
           { Key = "alltime"
             Label = "Most played all-time"
             Description = "most played all-time at this count"
@@ -156,6 +157,10 @@ type FinderView =
                                 th [ _title $"Share of BGG poll votes for Best, Recommended and Not recommended at {playersText}" ] [ str "Votes" ]
                                 th [] [ str "Weight" ]
                                 th [] [ str "Rating" ]
+                                th [ _title $"The part of Recent players from the last {GameFinderQuery.LATEST_MONTHS} of its \
+                                             {GameFinderQuery.RECENT_MONTHS} months. Trending compares these with the months before." ] [
+                                    str $"Last {GameFinderQuery.LATEST_MONTHS} months"
+                                ]
                                 th [ _title $"BGG users who logged a play with {playersText}, counted once per month, \
                                              over the {GameFinderQuery.RECENT_MONTHS} months before the game's plays were last fetched" ] [
                                     str "Recent players"
@@ -182,6 +187,7 @@ type FinderView =
                                     td [] [ votes r ]
                                     td [] [ str (optFloat "0.00" r.AverageWeight) ]
                                     td [] [ str (optFloat "0.0" r.BayesAverageRating) ]
+                                    td [] [ str $"{r.LatestPlayers:N0}" ]
                                     td [] [ str $"{r.RecentPlayers:N0}" ]
                                     td [] [ str $"{r.UniquePlayers:N0}" ]
                                     td [] [

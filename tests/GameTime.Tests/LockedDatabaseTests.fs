@@ -1,9 +1,9 @@
 /// What happens to writes while another process, such as Litestream, holds the database's write lock
+[<Xunit.Collection(GameTime.Tests.ScratchDatabase.COLLECTION)>]
 module GameTime.Tests.LockedDatabaseTests
 
 open System
 open System.Diagnostics
-open System.IO
 open System.Threading
 open System.Threading.Tasks
 open Microsoft.Data.Sqlite
@@ -15,25 +15,13 @@ open GameTime.Data
 open GameTime.Services
 open GameTime.Services.Internal
 
-/// DbContext reads its settings once per process, so every test here shares one migrated scratch database. xUnit runs
-/// a module's tests one at a time.
-let connectionString =
-    lazy
-        (let path = Path.Combine(Directory.CreateTempSubdirectory("gametime-tests-").FullName, "test.db")
-         let connectionString = $"Data Source={path}"
-         Environment.SetEnvironmentVariable("GAMETIME_sqliteConnectionString", connectionString)
-         use db = new DbContext()
-         Assert.Equal(path, db.GetConnection().DataSource)
-         MigrationRunner.safeInit (db.GetConnection())
-         connectionString)
-
 let execute (conn: SqliteConnection) sql =
     use command = conn.CreateCommand()
     command.CommandText <- sql
     command.ExecuteNonQuery() |> ignore
 
 let openOther () =
-    let conn = new SqliteConnection(connectionString.Value)
+    let conn = new SqliteConnection(ScratchDatabase.connectionString.Value)
     conn.Open()
     conn
 

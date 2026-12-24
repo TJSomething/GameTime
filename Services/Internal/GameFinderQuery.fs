@@ -21,6 +21,8 @@ type GameFinderResult =
       /// Monthly distinct users at the requested player count, summed over the 12 complete months before the game's
       /// plays were last fetched. A user active in several months counts once per month.
       RecentPlayers: int
+      /// The part of RecentPlayers from the last 3 of those months
+      LatestPlayers: int
       Best: int option
       Recommended: int option
       NotRecommended: int option
@@ -34,6 +36,8 @@ type GameFinderResult =
 type GameFinderSort =
     /// Most monthly players at this player count over the last year of fetched plays
     | Popular
+    /// Monthly players over the last 3 months of fetched plays, relative to the 9 months before
+    | Trending
     /// Most distinct users ever playing at this player count; favors games that have been out longer
     | PopularAllTime
     /// BGG Bayesian rating; unrated games (null or 0) follow, by recent popularity
@@ -50,6 +54,11 @@ type GameFinderQuery(dbContext: DbContext) =
     static let orderBy =
         function
         | Popular -> "RecentPlayers DESC, pas.UniquePlayers DESC"
+        // Dividing by 3 scales the earlier 9 months to the latest 3. Adding 20 players to both sides keeps games going
+        // from a player or two to a handful off the top. New releases have few earlier players, so they rank high.
+        | Trending ->
+            "(LatestPlayers + 20.0) / ((RecentPlayers - LatestPlayers) / 3.0 + 20.0) DESC, \
+             RecentPlayers DESC"
         | PopularAllTime -> "pas.UniquePlayers DESC"
         | Rating -> "COALESCE(g.BayesAverageRating, 0) = 0, g.BayesAverageRating DESC, RecentPlayers DESC"
         | Fit ->
@@ -71,6 +80,9 @@ type GameFinderQuery(dbContext: DbContext) =
 
     /// Months in the recent popularity window
     static member RECENT_MONTHS = 12
+
+    /// Months at the end of the recent window that Trending compares with the rest of it. Its score assumes 3 of 12.
+    static member LATEST_MONTHS = 3
 
     /// Percentiles exist even for a single logged play, so require a minimum sample before trusting them
     static member MIN_PLAYS = 20
@@ -138,6 +150,12 @@ SELECT
        AND m.PlayerCount = @PlayerCount
        AND m.Month >= {fetchedMonth} - @RecentMonths
        AND m.Month < {fetchedMonth}) AS RecentPlayers,
+    (SELECT COALESCE(SUM(m.UniquePlayers), 0)
+     FROM PlayAmountStats m
+     WHERE m.GameId = g.Id
+       AND m.PlayerCount = @PlayerCount
+       AND m.Month >= {fetchedMonth} - @LatestMonths
+       AND m.Month < {fetchedMonth}) AS LatestPlayers,
     v.Best,
     v.Recommended,
     v.NotRecommended,
@@ -180,6 +198,7 @@ LIMIT @MaxResults
                        MaxTime = maxTime
                        MinPlays = GameFinderQuery.MIN_PLAYS
                        RecentMonths = GameFinderQuery.RECENT_MONTHS
+                       LatestMonths = GameFinderQuery.LATEST_MONTHS
                        MaxResults = GameFinderQuery.MAX_RESULTS
                        IncludeExpansions = includeExpansions
                        // A JSON array, or null for no collection filter

@@ -8,12 +8,14 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <Compile Include="ScratchDatabase.fs" />
         <Compile Include="DbCacheTests.fs" />
         <Compile Include="LockedDatabaseTests.fs" />
         <Compile Include="FetchMetricsTests.fs" />
         <Compile Include="ErrorReportingTests.fs" />
         <Compile Include="MaintenanceServerTests.fs" />
         <Compile Include="MigrationTests.fs" />
+        <Compile Include="GameFinderQueryTests.fs" />
     </ItemGroup>
 
     <ItemGroup>
