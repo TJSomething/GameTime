@@ -243,6 +243,36 @@ type GameController(dbContext: DbContext, gameFetcher: GameFetcherService, confi
                 )
         }
 
+    /// The home page's result for a search by ID, as a list item. Only reads the database: a game that isn't loaded
+    /// yet is listed by its number, and opening it fetches it.
+    member this.SearchResult(id: int) =
+        task {
+            let! games =
+                select {
+                    for g in dbContext.Game do
+                        where (g.Id = id)
+                }
+                |> dbContext.GetConnection().SelectAsync<Game>
+
+            match Seq.tryHead games with
+            | _ when id <= 0 || id = Game.UNPUBLISHED_PROTOTYPE_ID -> return Results.NotFound()
+            // It can't be fetched
+            | game when config.ReadOnly && not (game |> Option.exists _.UpdateFinishedAt.IsSome) ->
+                return Results.NotFound()
+            // Board games and expansions only, like the finder
+            | Some game when game.UpdateFinishedAt.IsSome && game.ItemType.IsNone -> return Results.NotFound()
+            | game ->
+                return
+                    Results.Content(
+                        statusCode = 200,
+                        contentType = "text/html",
+                        content =
+                            HomeView.RenderSearchResult(
+                                id,
+                                game |> Option.bind _.Title,
+                                game |> Option.bind _.YearPublished))
+        }
+
     member this.ListingHead(id: int) =
         task {
             let conn = dbContext.GetConnection()

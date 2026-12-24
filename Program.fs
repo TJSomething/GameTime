@@ -176,6 +176,9 @@ module Program =
             Func<int, GameController, HttpContext, Task<IResult>>(fun id controller context ->
                 controller.Listing(id = id)))
         
+        app.MapGet("/game/{id}/search-result", Func<int, GameController, Task<IResult>>(fun id controller ->
+            controller.SearchResult(id = id)))
+
         app.MapMethods("/game/{id}", ["HEAD"], Func<int, GameController, Task<IResult>>(fun id controller ->
             controller.ListingHead(id = id)))
         

@@ -4,6 +4,7 @@
     const search = document.getElementById("search");
     const results = document.getElementById("results");
     const token = document.currentScript?.getAttribute("data-token");
+    const pathBase = document.currentScript?.getAttribute("data-path-base") ?? "";
     
     if (!(results instanceof HTMLUListElement) || !(search instanceof HTMLInputElement) || !token) return;
     
@@ -77,31 +78,37 @@
                 "Authorization": `Bearer ${token}`,
             },
         });
+        if (!resp.ok) throw new Error(`BGG returned status ${resp.status}`);
         const rawXml = await resp.text();
         
         return extractGames(rawXml);
     }
 
     /**
-     * 
+     * Looks a game ID up on GameTime itself rather than BGG, whose errors reach the browser as CORS errors
+     *
      * @param {string} id
+     * @returns {Promise<string>} the list item to show, or an empty string if there's no such game
+     */
+    const getResultById = async (id) => {
+        const resp = await fetch(`${pathBase}/game/${id}/search-result`);
+        return resp.ok ? await resp.text() : "";
+    }
+
+    /**
+     * @param {string} query
      * @returns {Promise<Game[]>}
      */
-    const getGameById = async (id) => {
-        // Expansions too: unlike search, thing's boardgame type leaves them out
-        const url = new URL("https://boardgamegeek.com/xmlapi2/thing?type=boardgame,boardgameexpansion");
-        url.searchParams.set("id", id);
+    const searchByName = async (query) => {
+        const items = await searchForGame({ query });
 
-        const resp = await fetch(url, {
-            method: "GET",
-            mode: "cors",
-            headers: {
-                "Authorization": `Bearer ${token}`,
-            },
-        });
-        const rawXml = await resp.text();
-        
-        return extractGames(rawXml);
+        // Handle small searches
+        if (items.length > 50) {
+            const exactMatches = await searchForGame({ query, exact: true });
+            items.unshift(...exactMatches);
+        }
+
+        return items;
     }
 
     const onSearch = async () => {
@@ -111,44 +118,36 @@
         results.innerHTML = "";
 
         if (!search.value) {
+            results.removeAttribute("aria-busy");
             return;
         }
 
         results.setAttribute("aria-busy", "true");
         const query = search.value;
-        let items = await searchForGame({ query });
-        
-        // Handle small searches
-        if (items.length > 50) {
-            const exactMatches = await searchForGame({ query, exact: true });
-            items.unshift(...exactMatches);
-        }
-        
         // Also handle literal IDs
-        if (Number(query).toString() === query) {
-            const idMatches = await getGameById(query);
-            items.unshift(...idMatches);
-        }
-        
-        // Deduplicate
-        items = (() => {
-            const newItems = [];
-            const ids = new Set();
-            
-            for (const item of items) {
-                if (!ids.has(item.id)) {
-                    ids.add(item.id);
-                    newItems.push(item);
-                }
-            }
-            
-            return newItems;
-        })();
+        const isId = Number(query).toString() === query;
+
+        // Separately, so that one failing doesn't lose the other's results
+        const [idSearch, nameSearch] = await Promise.allSettled([
+            isId ? getResultById(query) : "",
+            searchByName(query),
+        ]);
         
         // Abort if a newer request was issued
         if (jobStart < latestJobTime) {
             return;
         }
+
+        const idResult = idSearch.status === "fulfilled" ? idSearch.value : "";
+        results.innerHTML = idResult;
+
+        // Deduplicate
+        const ids = new Set(idResult ? [query] : []);
+        const items = (nameSearch.status === "fulfilled" ? nameSearch.value : []).filter(item => {
+            const isNew = !ids.has(item.id);
+            ids.add(item.id);
+            return isNew;
+        });
 
         for (const item of items.slice(0, 100)) {
             const elem = document.createElement("li");
@@ -156,6 +155,13 @@
             link.href = `game/${Number(item.id)}`;
             link.appendChild(document.createTextNode(`${item.name} (${item.year})`));
             elem.appendChild(link);
+            results.appendChild(elem);
+        }
+
+        if (nameSearch.status === "rejected") {
+            console.error(nameSearch.reason);
+            const elem = document.createElement("li");
+            elem.textContent = "Couldn't search BoardGameGeek by name. Try again in a moment.";
             results.appendChild(elem);
         }
 
