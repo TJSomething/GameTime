@@ -167,7 +167,8 @@ module Program =
                     context.Response.WriteAsync("GameTime is in read-only mode."))
             |> ignore
         
-        app.MapGet("/", Func<HomeController, Task<IResult>>(_.Index()))
+        app.MapGet("/", Func<FinderController, HttpContext, Task<IResult>>(fun controller context ->
+            controller.Page(context)))
         
         app.MapMethods("/", ["HEAD"], Func<IResult>(fun () -> Results.Ok()))
 
@@ -187,10 +188,13 @@ module Program =
             context.Response.Headers.Location = StringValues($"{config.PathBase}/game/{id}")
             Results.StatusCode(303)))
         
-        app.MapGet("/find", Func<FinderController, HttpContext, Task<IResult>>(fun controller context ->
-            controller.Page(context)))
+        app.MapGet("/lookup", Func<HomeController, Task<IResult>>(_.Index()))
 
-        app.MapMethods("/find", ["HEAD"], Func<IResult>(fun () -> Results.Ok()))
+        app.MapMethods("/lookup", ["HEAD"], Func<IResult>(fun () -> Results.Ok()))
+
+        // The finder's address before it became the front page, kept for links to searches
+        app.MapMethods("/find", ["GET"; "HEAD"], Func<HttpContext, AppConfig, IResult>(fun context config ->
+            Results.Redirect($"{config.PathBase}/{context.Request.QueryString}")))
 
         app.MapGet("/find/results", Func<FinderController, HttpContext, Task<IResult>>(fun controller context ->
             controller.Results(context)))

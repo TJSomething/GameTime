@@ -3,6 +3,7 @@ namespace GameTime.Views
 open GameTime.Data.Entities
 open Giraffe.ViewEngine
 
+/// The game look-up page. It used to be the home page, which is now the finder.
 type HomeView =
     static let renderGame (id: int) (title: string option) (year: int option) =
         li
@@ -62,10 +63,16 @@ type HomeView =
         
         BaseView.Render
             pathBase
-            "GameTime"
+            "Look up a game - GameTime"
             ([
-              p [] [ str "Search for a board game:" ]
-              input [ _type "search"; _id "search" ]
+              h2 [] [ str "Look up a game" ]
+              p [] [ str "See how long a game takes at each player count, from play times logged on BoardGameGeek. \
+                          A game that isn't loaded yet is fetched when you open it." ]
+              input [ _type "search"
+                      _id "search"
+                      _placeholder "Name or BoardGameGeek ID"
+                      attr "aria-label" "Name or BoardGameGeek ID"
+                      _autofocus ]
               ul [ _id "results" ] []
               h2 [] [ str "Games most popular now" ]
               p [] [ str "These games have had the most unique users playing them over the last three complete \

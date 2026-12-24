@@ -23,8 +23,8 @@ type BaseView () =
                               []
                               [ ul [] [ li [] [ strong [] [ str "GameTime" ] ] ]
                                 ul [] [
-                                    li [] [ a [ _href $"{pathBase}/" ] [ str "Home" ] ]
-                                    li [] [ a [ _href $"{pathBase}/find" ] [ str "Find a game" ] ]
+                                    li [] [ a [ _href $"{pathBase}/" ] [ str "Find a game" ] ]
+                                    li [] [ a [ _href $"{pathBase}/lookup" ] [ str "Look up a game" ] ]
                                     li [] [ a [ _href $"{pathBase}/login" ] [ str "Admin" ] ]
                                 ] ] ]
                     main [ _class "container" ] content

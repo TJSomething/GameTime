@@ -83,7 +83,7 @@
             results.innerHTML = await resp.text();
             shownParams = params.toString();
             markStale();
-            history.replaceState(null, "", `${pathBase}/find?${params}`);
+            history.replaceState(null, "", `${pathBase}/?${params}`);
             pollIfPending();
         } catch (e) {
             if (controller.signal.aborted) return;

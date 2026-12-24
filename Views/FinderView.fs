@@ -220,7 +220,12 @@ type FinderView =
                        50th percentile (the median), a slow group the 75th percentile, etc. "
                   str $"Only games with at least {GameFinderQuery.MIN_PLAYS} logged plays at that count are shown."
               ]
-              form [ _method "get"; _action $"{pathBase}/find"; _id "finder" ] [
+              p [] [
+                  str "Already have a game in mind? "
+                  a [ _href $"{pathBase}/lookup" ] [ str "Look up its play times" ]
+                  str "."
+              ]
+              form [ _method "get"; _action $"{pathBase}/"; _id "finder" ] [
                   div [ _class "grid" ] [
                       numberInput "players" "Players" query.Players [ _min "1"; _max "12" ]
                       label [] [

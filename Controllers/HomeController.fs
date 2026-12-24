@@ -59,7 +59,7 @@ type HomeController(dbContext: DbContext, config: AppConfig, logger: ILogger<Hom
                         statusCode = 200,
                         contentType = "text/html",
                         content = (
-                            BaseView.Render config.PathBase "GameTime" [p [] [ str "Starting up..." ]]
+                            BaseView.Render config.PathBase "Look up a game - GameTime" [p [] [ str "Starting up..." ]]
                             |> RenderView.AsString.htmlDocument)
                     )
         }
