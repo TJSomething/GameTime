@@ -223,6 +223,8 @@ type FinderView =
               p [] [
                   str "Already have a game in mind? "
                   a [ _href $"{pathBase}/lookup" ] [ str "Look up its play times" ]
+                  str ". Not sure of your group's speed? "
+                  a [ _href $"{pathBase}/speed" ] [ str "Estimate it from a few plays" ]
                   str "."
               ]
               form [ _method "get"; _action $"{pathBase}/"; _id "finder" ] [

@@ -25,6 +25,7 @@ type BaseView () =
                                 ul [] [
                                     li [] [ a [ _href $"{pathBase}/" ] [ str "Find a game" ] ]
                                     li [] [ a [ _href $"{pathBase}/lookup" ] [ str "Look up a game" ] ]
+                                    li [] [ a [ _href $"{pathBase}/speed" ] [ str "Group speed" ] ]
                                     li [] [ a [ _href $"{pathBase}/login" ] [ str "Admin" ] ]
                                 ] ] ]
                     main [ _class "container" ] content

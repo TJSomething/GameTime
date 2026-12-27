@@ -128,6 +128,7 @@ module Program =
         builder.Services.AddScoped<LoginController>()
         builder.Services.AddScoped<ReportController>()
         builder.Services.AddScoped<FinderController>()
+        builder.Services.AddScoped<SpeedController>()
         
         let app = builder.Build()
 
@@ -199,6 +200,17 @@ module Program =
 
         app.MapGet("/find/results", Func<FinderController, HttpContext, Task<IResult>>(fun controller context ->
             controller.Results(context)))
+
+        app.MapGet("/speed", Func<SpeedController, HttpContext, Task<IResult>>(fun controller context ->
+            controller.Page(context)))
+
+        app.MapMethods("/speed", ["HEAD"], Func<IResult>(fun () -> Results.Ok()))
+
+        app.MapGet("/speed/results", Func<SpeedController, HttpContext, Task<IResult>>(fun controller context ->
+            controller.Results(context)))
+
+        app.MapGet("/speed/games", Func<SpeedController, HttpContext, Task<IResult>>(fun controller context ->
+            controller.Games(string context.Request.Query["q"])))
 
         app.MapGet("/login", AsDelegate(fun (c: LoginController) -> c.Form))
         app.MapMethods("/login", ["HEAD"], Func<IResult>(fun () -> Results.Ok()))
