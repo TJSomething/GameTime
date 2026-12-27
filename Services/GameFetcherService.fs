@@ -51,10 +51,21 @@ type GameFetcherService(serviceProvider: IServiceProvider, logger: ILogger<GameF
             serviceProvider = serviceProvider
         )
 
+    let userPlaysFetchProcessor =
+        UserPlaysFetchProcessor(
+            fetcher = fetcher,
+            logger = serviceProvider.GetRequiredService<ILogger<UserPlaysFetchProcessor>>(),
+            enqueueGame = (fun id kind ->
+                FetchMetrics.gameQueuedByUserPlays ()
+                gameInitializationProcessor.Enqueue(id, kind)),
+            serviceProvider = serviceProvider
+        )
+
     do
         FetchMetrics.watchQueue "games" (fun () -> gameInitializationProcessor.QueueLength)
         FetchMetrics.watchQueue "plays" (fun () -> playFetchQueue.Reader.Count)
         FetchMetrics.watchQueue "collections" (fun () -> collectionFetchProcessor.QueueLength)
+        FetchMetrics.watchQueue "user_plays" (fun () -> userPlaysFetchProcessor.QueueLength)
 
     /// <summary>
     /// queues a game to be fetched because its page was visited without the data to show
@@ -84,6 +95,17 @@ type GameFetcherService(serviceProvider: IServiceProvider, logger: ILogger<GameF
             FetchMetrics.collectionPending ()
 
     /// <summary>
+    /// queues a BGG user's latest plays to be fetched into DbCache, unless that's already under way; the games in them
+    /// that GameTime doesn't have yet are then queued as background fetches
+    /// </summary>
+    /// <param name="username">a BGG username, as BggCollection.normalizeUsername returns it</param>
+    member this.StartUserPlaysFetch(username: string) =
+        if userPlaysFetchProcessor.Enqueue(username) then
+            FetchMetrics.userPlaysMissed ()
+        else
+            FetchMetrics.userPlaysPending ()
+
+    /// <summary>
     /// checks the number of games processing ahead of the game given in the queue
     /// </summary>
     /// <param name="id">the BGG game ID</param>
@@ -93,4 +115,5 @@ type GameFetcherService(serviceProvider: IServiceProvider, logger: ILogger<GameF
         [ "Game info fetcher", gameInitializationProcessor.Start
           "Play fetcher", playFetchProcessor.Start
           "Idle game picker", gameIdleProcessor.Start
-          "Collection fetcher", collectionFetchProcessor.Start ]
+          "Collection fetcher", collectionFetchProcessor.Start
+          "User plays fetcher", userPlaysFetchProcessor.Start ]

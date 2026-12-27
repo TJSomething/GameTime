@@ -109,17 +109,20 @@ Application-specific settings are set with settings.json or with the `GAMETIME_`
 
 ## Watching for bots
 
-Visiting an unknown game's page or filtering by a new collection makes GameTime fetch from BGG, so a crawler can cause a
-lot of work with few requests. These metrics show that work, alongside the usual `http_requests_received_total`:
+Visiting an unknown game's page, filtering by a new collection or listing a user's plays makes GameTime fetch from BGG,
+so a crawler can cause a lot of work with few requests. These metrics show that work, alongside the usual
+`http_requests_received_total`:
 
-- `gametime_game_fetches_queued_total{source}`: game fetches queued by a `game_page`, `refresh`, `collection` or `idle`
-  discovery. Viewing a game that's still waiting counts again.
+- `gametime_game_fetches_queued_total{source}`: game fetches queued by a `game_page`, `refresh`, `collection`,
+  `user_plays` or `idle` discovery. Viewing a game that's still waiting counts again.
 - `gametime_collection_lookups_total{result}`: finder searches by collection that were `cached`, `missed` (which queues
   a fetch) or `pending` (already queued, usually an open finder checking again). Browsers check again and simple
   crawlers don't, so many misses with little pending suggests bots.
 - `gametime_collection_fetches_total{result}`: collections BGG returned, by `found`, `not_found` or `failed`. A lot of
   `not_found` suggests someone guessing usernames.
-- `gametime_jobs_waiting{queue}`: `games`, `plays` and `collections` waiting to start.
+- `gametime_user_plays_lookups_total{result}` and `gametime_user_plays_fetches_total{result}`: the same two for the
+  plays listed on the group speed page. Each fetch is up to 5 requests to BGG.
+- `gametime_jobs_waiting{queue}`: `games`, `plays`, `collections` and `user_plays` waiting to start.
 - `gametime_bgg_requests_total{priority,status}`: requests to BGG by `user` or `background` priority and HTTP status.
   Each 429 slows every request to BGG until the server restarts.
 

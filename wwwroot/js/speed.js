@@ -103,6 +103,33 @@
         loadResults();
     };
 
+    const userPlays = /** @type {HTMLElement} */ (document.getElementById("user-plays"));
+
+    /** The BGG plays listed, with whether each one is in the form already */
+    const listedPlays = () => Array.from(userPlays.querySelectorAll("tbody tr"), (row) => {
+        const box = /** @type {HTMLInputElement} */ (row.querySelector("input"));
+        return { row: /** @type {HTMLElement} */ (row), box, added: box.dataset.added === "true" };
+    });
+
+    // Added plays stay ticked and locked, and no more can be ticked than there's room for
+    const updatePicker = () => {
+        const add = document.getElementById("user-plays-add");
+        if (!(add instanceof HTMLButtonElement)) return;
+
+        const plays = listedPlays();
+        const room = maxPlays - playCount();
+        const ticked = plays.filter(({ box, added }) => box.checked && !added);
+        // Plays added some other way can leave less room than what's ticked
+        for (const { box } of ticked.splice(Math.max(room, 0))) box.checked = false;
+        for (const { box, added } of plays) box.disabled = added || (!box.checked && ticked.length >= room);
+
+        add.disabled = ticked.length === 0;
+        add.textContent = room <= 0 ? `Up to ${maxPlays} plays`
+            : ticked.length === 0 ? "Tick plays to add"
+            : `Add ${ticked.length} ${ticked.length === 1 ? "play" : "plays"}`
+                + (ticked.length === room ? " (no room for more)" : "");
+    };
+
     const playCount = () => form.querySelectorAll(".play").length;
 
     const updateLimit = () => {
@@ -110,7 +137,34 @@
         for (const button of form.querySelectorAll(".another")) {
             if (button instanceof HTMLButtonElement) button.disabled = search.disabled;
         }
+        updatePicker();
         search.placeholder = search.disabled ? `Up to ${maxPlays} plays` : "Game name";
+    };
+
+    /** Play in the form -> the ticked box in the BGG list it came from, if any */
+    const sources = new Map();
+
+    /**
+     * Puts a play in the form
+     *
+     * @param {{id: string, name: string, players: string, minutes: string}} values
+     * @param {Element} [after] the play to add it below, or the last one if left out
+     * @returns {Element}
+     */
+    const insertPlay = (values, after) => {
+        const play = /** @type {Element} */ (document.importNode(template.content, true).querySelector(".play"));
+        const field = (/** @type {string} */ n) => /** @type {HTMLInputElement} */ (play.querySelector(`[name=${n}]`));
+        const link = /** @type {HTMLAnchorElement} */ (play.querySelector("a"));
+        link.href = `${pathBase}/game/${values.id}`;
+        link.textContent = values.name;
+        play.setAttribute("aria-label", values.name);
+        field("game").value = values.id;
+        field("players").value = values.players;
+        field("minutes").value = values.minutes;
+
+        if (after) after.after(play);
+        else form.append(play);
+        return play;
     };
 
     /**
@@ -121,23 +175,12 @@
      * @param {Element} [after] the play to add it below, or the last one if left out
      */
     const addPlay = (id, name, after) => {
-        const play = document.importNode(template.content, true);
-        const field = (/** @type {string} */ n) => /** @type {HTMLInputElement} */ (play.querySelector(`[name=${n}]`));
-        const link = /** @type {HTMLAnchorElement} */ (play.querySelector("a"));
-        link.href = `${pathBase}/game/${id}`;
-        link.textContent = name;
-        play.querySelector(".play")?.setAttribute("aria-label", name);
-        field("game").value = id;
-
         // A group is usually about the same size each time
         const last = (after ?? form.lastElementChild)?.querySelector("[name=players]");
-        const players = field("players");
-        if (last instanceof HTMLInputElement) players.value = last.value;
-        const next = players.value ? field("minutes") : players;
-
-        if (after) after.after(play);
-        else form.append(play);
-        next.focus();
+        const players = last instanceof HTMLInputElement ? last.value : "";
+        const play = insertPlay({ id, name, players, minutes: "" }, after);
+        const next = play.querySelector(players ? "[name=minutes]" : "[name=players]");
+        if (next instanceof HTMLInputElement) next.focus();
         updateLimit();
         showResults();
     };
@@ -170,6 +213,13 @@
         }
 
         play.remove();
+        // It can be picked from the BGG list again
+        const source = sources.get(play);
+        if (source) {
+            delete source.dataset.added;
+            source.checked = false;
+            sources.delete(play);
+        }
         updateLimit();
         search.focus({ preventScroll: true });
         showResults();
@@ -185,6 +235,79 @@
     });
 
     form.addEventListener("submit", (e) => e.preventDefault());
+
+    const userPlaysForm = document.getElementById("user-plays-form");
+
+    // How often to ask again while plays are being fetched from BGG
+    const POLL_MS = 3000;
+    /** @type {number | undefined} */
+    let pollTimer;
+    /** @type {AbortController | undefined} */
+    let userPlaysInFlight;
+
+    const loadUserPlays = async (/** @type {string} */ username) => {
+        clearTimeout(pollTimer);
+        userPlaysInFlight?.abort();
+        const { signal } = userPlaysInFlight = new AbortController();
+        await load(`${pathBase}/speed/user-plays?${new URLSearchParams({ username })}`, userPlays, signal,
+            "<p>Something went wrong getting the plays. Please try again.</p>");
+        if (signal.aborted) return;
+        // The new list has its own boxes
+        sources.clear();
+        updatePicker();
+        if (userPlays.querySelector("[data-pending]")) pollTimer = setTimeout(() => loadUserPlays(username), POLL_MS);
+    };
+
+    userPlaysForm?.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const field = userPlaysForm.querySelector("input");
+        if (field) loadUserPlays(field.value.trim());
+    });
+
+    userPlays.addEventListener("change", updatePicker);
+
+    userPlays.addEventListener("input", (e) => {
+        if (!(e.target instanceof HTMLInputElement) || e.target.id !== "user-plays-filter") return;
+        const text = e.target.value.trim().toLowerCase();
+        for (const { row } of listedPlays()) row.hidden = !(row.textContent ?? "").toLowerCase().includes(text);
+    });
+
+    userPlays.addEventListener("click", (e) => {
+        const id = e.target instanceof HTMLButtonElement ? e.target.id : "";
+        const plays = listedPlays();
+
+        if (id === "user-plays-each" || id === "user-plays-none") {
+            for (const { box, added } of plays) box.checked = added;
+        }
+
+        if (id === "user-plays-each") {
+            const games = new Set(Array.from(form.querySelectorAll("[name=game]"), (el) =>
+                el instanceof HTMLInputElement ? el.value : ""));
+            let room = maxPlays - playCount();
+            // The latest come first
+            for (const { row, box } of plays) {
+                if (room <= 0) break;
+                const game = row.dataset.game ?? "";
+                if (row.hidden || games.has(game)) continue;
+                games.add(game);
+                box.checked = true;
+                room--;
+            }
+        }
+
+        if (id === "user-plays-add") {
+            for (const { row, box, added } of plays) {
+                if (added || !box.checked) continue;
+                const { game = "", name = "", players = "", minutes = "" } = row.dataset;
+                box.dataset.added = "true";
+                sources.set(insertPlay({ id: game, name, players, minutes }), box);
+            }
+            updateLimit();
+            showResults();
+        }
+
+        if (id) updatePicker();
+    });
 
     updateLimit();
 })();

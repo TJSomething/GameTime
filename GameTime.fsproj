@@ -62,7 +62,10 @@
         <Compile Include="Services\Internal\GameFinderQuery.fs" />
         <Compile Include="Services\Internal\GroupSpeed.fs" />
         <Compile Include="Services\Internal\BggCollection.fs" />
+        <Compile Include="Services\Internal\UsernameQueue.fs" />
         <Compile Include="Services\Internal\CollectionFetchProcessor.fs" />
+        <Compile Include="Services\Internal\BggUserPlays.fs" />
+        <Compile Include="Services\Internal\UserPlaysFetchProcessor.fs" />
         <Compile Include="Services\SupervisedService.fs" />
         <Compile Include="Services\HomeDashboardService.fs" />
         <Compile Include="Services\FinderCacheService.fs" />

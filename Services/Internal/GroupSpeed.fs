@@ -131,6 +131,36 @@ WHERE Id IN (SELECT value FROM json_each(@Ids)) AND Title IS NOT NULL
             return games |> Seq.map (fun g -> g.Id, g) |> Map.ofSeq
         }
 
+    /// The IDs GameTime has an entry for, loaded or not
+    member this.GetKnownIds(ids: int list) =
+        task {
+            // language=sql
+            let! known =
+                dbContext.GetConnection().QueryAsync<int>(
+                    "SELECT Id FROM Game WHERE Id IN (SELECT value FROM json_each(@Ids))",
+                    {| Ids = JsonSerializer.Serialize(List.toArray ids) |})
+
+            return Set.ofSeq known
+        }
+
+    /// The (game ID, player count) pairs with enough logged plays to compare against
+    member this.GetComparableCounts(ids: int list) =
+        task {
+            // language=sql
+            let! rows =
+                dbContext.GetConnection().QueryAsync<LoggedTimeRow>(
+                    """
+SELECT GameId, PlayerCount, PlayCount
+FROM PlayAmountStats
+WHERE GameId IN (SELECT value FROM json_each(@Ids))
+  AND Month IS NULL AND PlayerCount > 0 AND PlayCount >= @MinPlays
+                    """,
+                    {| Ids = JsonSerializer.Serialize(List.toArray ids); MinPlays = GameFinderQuery.MIN_PLAYS |})
+            PreserveRecordFields<LoggedTimeRow>
+
+            return rows |> Seq.map (fun r -> r.GameId, r.PlayerCount) |> Set.ofSeq
+        }
+
     /// Logged times by game ID and player count, for every count of these games
     member this.GetLoggedTimes(ids: int list) =
         task {

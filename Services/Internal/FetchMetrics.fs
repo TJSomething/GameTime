@@ -21,7 +21,7 @@ module FetchMetrics =
             "gametime_game_fetches_queued_total"
             "Game fetches queued, by what asked for them"
             [ "source" ]
-            [ [ "game_page" ]; [ "refresh" ]; [ "collection" ]; [ "idle" ] ]
+            [ [ "game_page" ]; [ "refresh" ]; [ "collection" ]; [ "user_plays" ]; [ "idle" ] ]
 
     let private collectionLookups =
         counter
@@ -34,6 +34,20 @@ module FetchMetrics =
         counter
             "gametime_collection_fetches_total"
             "Collections fetched from BGG; not_found means BGG has no such user"
+            [ "result" ]
+            [ [ "found" ]; [ "not_found" ]; [ "failed" ] ]
+
+    let private userPlaysLookups =
+        counter
+            "gametime_user_plays_lookups_total"
+            "Group speed look-ups of a user's plays: cached, missed (which queues a fetch) or pending (already queued)"
+            [ "result" ]
+            [ [ "cached" ]; [ "missed" ]; [ "pending" ] ]
+
+    let private userPlaysFetches =
+        counter
+            "gametime_user_plays_fetches_total"
+            "Users' plays fetched from BGG; not_found means BGG has no such user"
             [ "result" ]
             [ [ "found" ]; [ "not_found" ]; [ "failed" ] ]
 
@@ -52,6 +66,7 @@ module FetchMetrics =
     let gameQueuedByPage () = gamesQueued.WithLabels("game_page").Inc()
     let gameQueuedByRefresh () = gamesQueued.WithLabels("refresh").Inc()
     let gameQueuedByCollection () = gamesQueued.WithLabels("collection").Inc()
+    let gameQueuedByUserPlays () = gamesQueued.WithLabels("user_plays").Inc()
     let gameQueuedByIdle () = gamesQueued.WithLabels("idle").Inc()
 
     let collectionCached () = collectionLookups.WithLabels("cached").Inc()
@@ -61,6 +76,14 @@ module FetchMetrics =
     let collectionFetched (found: bool) =
         collectionFetches.WithLabels(if found then "found" else "not_found").Inc()
     let collectionFailed () = collectionFetches.WithLabels("failed").Inc()
+
+    let userPlaysCached () = userPlaysLookups.WithLabels("cached").Inc()
+    let userPlaysMissed () = userPlaysLookups.WithLabels("missed").Inc()
+    let userPlaysPending () = userPlaysLookups.WithLabels("pending").Inc()
+
+    let userPlaysFetched (found: bool) =
+        userPlaysFetches.WithLabels(if found then "found" else "not_found").Inc()
+    let userPlaysFailed () = userPlaysFetches.WithLabels("failed").Inc()
 
     /// Reads the queue's length whenever the metrics are collected
     let watchQueue (name: string) (getLength: unit -> int) =

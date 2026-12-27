@@ -212,6 +212,9 @@ module Program =
         app.MapGet("/speed/games", Func<SpeedController, HttpContext, Task<IResult>>(fun controller context ->
             controller.Games(string context.Request.Query["q"])))
 
+        app.MapGet("/speed/user-plays", Func<SpeedController, HttpContext, Task<IResult>>(fun controller context ->
+            controller.UserPlays(string context.Request.Query["username"])))
+
         app.MapGet("/login", AsDelegate(fun (c: LoginController) -> c.Form))
         app.MapMethods("/login", ["HEAD"], Func<IResult>(fun () -> Results.Ok()))
        

@@ -53,7 +53,7 @@ let ``plays are compared at their player count, and the search only offers games
 
         use db = new DbContext()
         let config = { PathBase = ""; BggFrontendToken = ""; BggBackendToken = ""; ReadOnly = false }
-        let controller = SpeedController(db, config)
+        let controller = SpeedController(db, Unchecked.defaultof<GameFetcherService>, config)
 
         let content (result: IResult) = (result :?> ContentHttpResult).ResponseContent
         let results (query: string) =
@@ -85,6 +85,18 @@ let ``plays are compared at their player count, and the search only offers games
         Assert.Contains("based on 1 game.", mangled)
         let! empty = results ""
         Assert.Contains("Add a play", empty)
+
+        // Of a user's plays, only those that can be compared are listed
+        let play players minutes =
+            { GameId = 2001; Players = players; Minutes = minutes; Date = "2026-12-01"; Names = [| "Ann <3" |] }
+        do! DbCache.set db BggUserPlays.Cache "Someone"
+                { Username = "Someone"; Found = true; Total = 900; Read = 500; Plays = [| play 3 45; play 5 46 |] }
+        let! userPlays = controller.UserPlays(" someone ")
+        let userPlays = content userPlays
+        Assert.Contains("1 of the latest 500 of 900 entries", userPlays)
+        Assert.Contains("data-minutes=\"45\"", userPlays)
+        Assert.DoesNotContain("data-minutes=\"46\"", userPlays)
+        Assert.Contains("Ann &lt;3", userPlays)
 
         // The % is literal, not a wildcard
         let! literal = controller.Games("100% sp")

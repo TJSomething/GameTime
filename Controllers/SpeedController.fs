@@ -8,7 +8,7 @@ open GameTime.Views
 open Giraffe.ViewEngine
 open Microsoft.AspNetCore.Http
 
-type SpeedController(dbContext: DbContext, config: AppConfig) =
+type SpeedController(dbContext: DbContext, gameFetcher: GameFetcherService, config: AppConfig) =
     static let html (content: string) =
         Results.Content(statusCode = 200, contentType = "text/html", content = content)
 
@@ -83,4 +83,48 @@ type SpeedController(dbContext: DbContext, config: AppConfig) =
             else
                 let! games = GroupSpeedQuery(dbContext).SearchGames(text)
                 return SpeedView.RenderMatches(config.PathBase, games) |> html
+        }
+
+    /// A BGG user's plays to pick from, starting a fetch if they aren't cached. speed.js asks again while they're pending.
+    member this.UserPlays(rawUsername: string) =
+        task {
+            let! state =
+                task {
+                    match BggCollection.normalizeUsername rawUsername with
+                    | None -> return NoUsername
+                    | Some username ->
+                        match! DbCache.tryGet dbContext BggUserPlays.Cache username with
+                        | Some cached ->
+                            FetchMetrics.userPlaysCached ()
+
+                            if not cached.Found then
+                                return UserNotFound username
+                            else
+                                let plays =
+                                    cached.Plays
+                                    |> Array.filter (fun p ->
+                                        p.Players <= SpeedView.MAX_PLAYERS && p.Minutes <= SpeedView.MAX_MINUTES)
+                                    |> Array.toList
+                                let ids = plays |> List.map _.GameId |> List.distinct
+                                let query = GroupSpeedQuery(dbContext)
+                                let! games = query.GetGames(ids)
+                                let! comparable = query.GetComparableCounts(ids)
+
+                                let listed =
+                                    plays
+                                    |> List.choose (fun p ->
+                                        if comparable.Contains((p.GameId, p.Players)) then
+                                            games.TryFind p.GameId |> Option.map (fun g -> g, p)
+                                        else
+                                            None)
+
+                                return UserPlaysLoaded(cached, listed)
+                        // Read-only mode doesn't call BGG
+                        | None when config.ReadOnly -> return UserPlaysUnavailable username
+                        | None ->
+                            gameFetcher.StartUserPlaysFetch(username)
+                            return UserPlaysPending username
+                }
+
+            return SpeedView.RenderUserPlays(config.PathBase, state) |> RenderView.AsString.htmlNode |> html
         }

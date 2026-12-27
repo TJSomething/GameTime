@@ -3,8 +3,6 @@ namespace GameTime.Services.Internal
 open System
 open System.Collections.Generic
 open System.Text.Json
-open System.Threading
-open System.Threading.Channels
 
 open Microsoft.Extensions.DependencyInjection
 open Microsoft.Extensions.Logging
@@ -25,10 +23,6 @@ type CollectionFetchProcessor
         enqueueGame: int -> FetchKind -> unit,
         serviceProvider: IServiceProvider
     ) =
-    let queue: string Channel = Channel.CreateUnbounded()
-    /// Cache keys of the collections queued or being fetched, so a finder polling for one doesn't queue it again
-    let pending = HashSet<string>()
-
     let fetchCollection (username: string) =
         task {
             let! xml = fetcher.downloadXmlAsync(BggCollection.url username, FetchPriority.UserRequested)
@@ -61,36 +55,15 @@ type CollectionFetchProcessor
                     "Fetched {Username}'s collection: found {Found}, no games", username, collection.Found)
         }
 
-    /// A failed fetch is logged rather than stopping the loop: the finder asks again on its next poll
-    let tryFetchCollection (username: string) =
-        task {
-            try
-                do! fetchCollection username
-            with ex ->
-                FetchMetrics.collectionFailed ()
-                logger.LogError(ex, "Error fetching {Username}'s collection", username)
-        }
+    let queue = UsernameQueue("collection", logger, fetchCollection, FetchMetrics.collectionFailed)
 
-    member this.Start(stoppingToken: CancellationToken) =
-        task {
-            while not stoppingToken.IsCancellationRequested do
-                try
-                    let! username = queue.Reader.ReadAsync(stoppingToken)
-                    do! tryFetchCollection username
-                    lock pending (fun () -> pending.Remove(BggCollection.Cache.Key username) |> ignore)
-                with :? OperationCanceledException ->
-                    ()
-        }
+    member this.Start = queue.Start
 
     /// <summary>
     /// queues a collection to be fetched, unless it's already queued or being fetched; false if it was
     /// </summary>
     /// <param name="username">a BGG username, as BggCollection.normalizeUsername returns it</param>
-    member this.Enqueue(username: string) =
-        if lock pending (fun () -> pending.Add(BggCollection.Cache.Key username)) then
-            queue.Writer.TryWrite(username)
-        else
-            false
+    member this.Enqueue(username: string) = queue.Enqueue(username)
 
     /// The number of collections queued but not started
-    member this.QueueLength = queue.Reader.Count
+    member this.QueueLength = queue.Length

@@ -2,6 +2,7 @@ namespace GameTime.Views
 
 open GameTime.Services.Internal
 open Giraffe.ViewEngine
+open Giraffe.ViewEngine.Accessibility
 
 /// One of the group's plays as entered. The numbers are None until they're filled in.
 type SpeedPlay =
@@ -16,6 +17,17 @@ type SpeedComparison =
     | TooFewPlays of logged: int
     /// typical: the median minutes
     | Compared of percentile: float * typical: int
+
+/// Where the list of a BGG user's plays stands
+type SpeedUserPlays =
+    | NoUsername
+    /// Not cached, and now being fetched from BGG
+    | UserPlaysPending of username: string
+    | UserNotFound of username: string
+    /// Not cached, and read-only mode can't fetch them
+    | UserPlaysUnavailable of username: string
+    /// listed: the plays that can be compared
+    | UserPlaysLoaded of plays: CachedUserPlays * listed: (SpeedGame * BggUserPlay) list
 
 /// The page that estimates a group's speed from its plays
 type SpeedView =
@@ -64,6 +76,71 @@ type SpeedView =
                       button [ _type "button"; _class "secondary outline"; _data "game" (string g.Id) ] [ str (title g) ]
                   ] ]
         |> RenderView.AsString.htmlNodes
+
+    /// A BGG user's plays, for speed.js to put on the page and add the ticked ones from
+    static member RenderUserPlays(pathBase: string, state: SpeedUserPlays) =
+        match state with
+        | NoUsername -> p [] [ str "Enter a BoardGameGeek username." ]
+        | UserPlaysPending username ->
+            // speed.js asks again while this marker is on the page
+            p [ _data "pending" "true"; _ariaBusy "true" ] [
+                str $"Getting {username}'s plays from BoardGameGeek. This can take a minute."
+            ]
+        | UserNotFound username -> p [] [ str $"BoardGameGeek has no user named {username}. Check the spelling." ]
+        | UserPlaysUnavailable username -> p [] [ str $"{username}'s plays can't be fetched right now." ]
+        | UserPlaysLoaded(plays, _) when plays.Total = 0 ->
+            p [] [ str $"{plays.Username} has no plays logged on BoardGameGeek." ]
+        | UserPlaysLoaded(plays, listed) ->
+            let readText =
+                if plays.Read < plays.Total then
+                    $"the latest {plays.Read:N0} of {plays.Total:N0} entries in {plays.Username}'s log"
+                else
+                    $"the {plays.Total:N0} entries in {plays.Username}'s log"
+
+            div [] [
+                p [] [
+                    str $"{listed.Length:N0} of {readText} can be compared. The rest have no length or players, cover \
+                          several plays at once, or are of games with too few plays logged at that player count or not \
+                          loaded in GameTime yet."
+                ]
+                if not listed.IsEmpty then
+                    div [ _class "user-plays-tools" ] [
+                        input [ _type "search"
+                                _id "user-plays-filter"
+                                _placeholder "Filter by game or player"
+                                attr "aria-label" "Filter by game or player"
+                                _autocomplete "off" ]
+                        button [ _type "button"; _id "user-plays-each"; _class "secondary outline"
+                                 _title "Tick the latest listed play of each game you haven't added" ] [
+                            str "Tick one of each game"
+                        ]
+                        button [ _type "button"; _id "user-plays-none"; _class "secondary outline" ] [ str "Untick all" ]
+                    ]
+                    div [ _class "user-plays-list"; _tabindex "0"; attr "role" "region"; attr "aria-label" "Logged plays" ] [
+                        table [ _class "striped" ] [
+                            thead [] [
+                                tr [] [
+                                    for header in [ "Game"; "Date"; "Players"; "Minutes"; "With" ] do
+                                        th [] [ str header ]
+                                ]
+                            ]
+                            tbody [] [
+                                for game, play in listed do
+                                    tr [ _data "game" (string game.Id)
+                                         _data "name" (title game)
+                                         _data "players" (string play.Players)
+                                         _data "minutes" (string play.Minutes) ] [
+                                        td [] [ label [] [ input [ _type "checkbox" ]; str (title game) ] ]
+                                        td [] [ str play.Date ]
+                                        td [] [ str (string play.Players) ]
+                                        td [] [ str (string play.Minutes) ]
+                                        td [] [ str (String.concat ", " play.Names) ]
+                                    ]
+                            ]
+                        ]
+                    ]
+                    button [ _type "button"; _id "user-plays-add"; _disabled ] [ str "Add plays" ]
+            ]
 
     static member RenderResults(pathBase: string, plays: (SpeedPlay * SpeedComparison) list) =
         let compared =
@@ -177,6 +254,23 @@ type SpeedView =
                       _autocomplete "off"
                       _maxlength "100" ]
               ul [ _id "game-matches"; attr "aria-label" "Matching games"; attr "aria-live" "polite" ] []
+              details [ _id "user-plays-section" ] [
+                  summary [] [ str "Or pick from plays logged on BoardGameGeek" ]
+                  form [ _id "user-plays-form" ] [
+                      div [ attr "role" "group" ] [
+                          input [ _type "text"
+                                  _name "username"
+                                  _placeholder "BoardGameGeek username"
+                                  attr "aria-label" "BoardGameGeek username"
+                                  _maxlength (string BggCollection.MAX_USERNAME_LENGTH)
+                                  _autocomplete "off"
+                                  attr "spellcheck" "false"
+                                  _required ]
+                          button [ _type "submit" ] [ str "Get plays" ]
+                      ]
+                  ]
+                  div [ _id "user-plays"; attr "aria-live" "polite" ] []
+              ]
               // speed.js marks the results stale while the form has changes they don't show yet, like the finder's
               style [] [
                   rawText
@@ -194,6 +288,16 @@ type SpeedView =
                            .play { grid-template-columns: 1fr 1fr auto auto }
                            .play > a { grid-column: 1 / -1 }
                        }
+                       .user-plays-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.5rem }
+                       .user-plays-tools input { flex: 1 1 14rem; width: auto; height: 2.5rem; margin: 0 }
+                       .user-plays-tools button { width: auto; height: 2.5rem; margin: 0; padding: 0.25rem 0.6rem; font-size: 0.875rem }
+                       .user-plays-list { max-height: 24rem; overflow: auto; margin-bottom: var(--pico-spacing) }
+                       .user-plays-list table { margin: 0; font-size: 0.875rem }
+                       .user-plays-list td, .user-plays-list th { padding: 0.35rem 0.5rem }
+                       .user-plays-list td:nth-child(2) { white-space: nowrap }
+                       .user-plays-list label { display: flex; align-items: center; margin: 0; font-size: inherit }
+                       .user-plays-list label input { flex: none; margin-top: 0 }
+                       #user-plays-form button { white-space: nowrap }
                        #results { transition: opacity 0.15s, filter 0.15s }
                        #results.stale { opacity: 0.45; filter: grayscale(1) }
                        #results.stale .incomplete { visibility: hidden }
