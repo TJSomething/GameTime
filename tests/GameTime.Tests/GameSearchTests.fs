@@ -25,7 +25,7 @@ let ``searching by ID lists games that are loaded or could be, but not other BGG
 
         let search readOnly id =
             task {
-                let config = { PathBase = ""; BggFrontendToken = ""; BggBackendToken = ""; ReadOnly = readOnly }
+                let config = { PathBase = ""; BggFrontendToken = ""; BggBackendToken = ""; BggRequestDelay = 2000; ReadOnly = readOnly }
                 // The fetcher is null: looking an ID up mustn't start a fetch
                 let! result = GameController(db, Unchecked.defaultof<GameFetcherService>, config).SearchResult(id)
                 return

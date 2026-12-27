@@ -87,6 +87,8 @@ Application-specific settings are set with settings.json or with the `GAMETIME_`
 - `CacheSizeBytes`: the size of the cache in bytes, used primarily for authentication
 - `BggFrontendToken`: the token for the frontend to call BGG
 - `BggBackendToken`: the token for the backend to call BGG
+- `BggRequestDelay`: how many milliseconds to wait after BGG answers before sending the next request (default: 2000).
+  Each 429 doubles it until the server restarts. It must be at least 1.
 - `PrometheusMetricPort`: the port where Prometheus metrics are advertised. Defaults to 9090
 - `SentryDsn`: a [Sentry](https://sentry.io) DSN to report errors to (default: none, which turns reporting off). It
   gets unhandled exceptions and logged errors, each at most once an hour while it keeps happening, without visitors'

@@ -39,7 +39,7 @@ let ``the finder's default search is cached and refreshed, and other searches ar
         use db = new DbContext()
         do! DbCache.set db FinderCacheService.Cache () { Results = [| marker |] }
 
-        let config = { PathBase = ""; BggFrontendToken = ""; BggBackendToken = ""; ReadOnly = false }
+        let config = { PathBase = ""; BggFrontendToken = ""; BggBackendToken = ""; BggRequestDelay = 2000; ReadOnly = false }
         let controller = FinderController(db, Unchecked.defaultof<GameFetcherService>, config)
 
         let showsMarker (query: string) =

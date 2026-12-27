@@ -54,6 +54,10 @@ module Program =
             Option.ofObj(configurationRoot.GetValue<string>("PathBase"))
             |> Option.defaultValue ""
         
+        // Checked here rather than when it's first used, so that a bad value stops the server from starting
+        let BggRequestDelay = configurationRoot.GetValue<int>("BggRequestDelay", 2000)
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(BggRequestDelay, "BggRequestDelay")
+
         builder.Services.AddMetricServer(fun options ->
             options.Port <- configurationRoot.GetValue<uint16>("PrometheusMetricPort", 9090us))
 
@@ -66,6 +70,7 @@ module Program =
                 PathBase = PathBase
                 BggFrontendToken = BggFrontendToken
                 BggBackendToken = BggBackendToken
+                BggRequestDelay = BggRequestDelay
                 ReadOnly = ReadOnly
             })
         

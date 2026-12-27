@@ -52,7 +52,7 @@ let ``plays are compared at their player count, and the search only offers games
                    values (2001, 3, 10, 30), (2001, 3, 50, 61), (2001, 3, 90, 120), (2001, 5, 50, 77)"""
 
         use db = new DbContext()
-        let config = { PathBase = ""; BggFrontendToken = ""; BggBackendToken = ""; ReadOnly = false }
+        let config = { PathBase = ""; BggFrontendToken = ""; BggBackendToken = ""; BggRequestDelay = 2000; ReadOnly = false }
         let controller = SpeedController(db, Unchecked.defaultof<GameFetcherService>, config)
 
         let content (result: IResult) = (result :?> ContentHttpResult).ResponseContent

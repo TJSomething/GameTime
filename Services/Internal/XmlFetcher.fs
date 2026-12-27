@@ -50,7 +50,7 @@ type PriorityGate() =
             | false, _, _ -> isHeld <- false)
 
 type XmlFetcher(logger: ILogger, config: AppConfig) =
-    let mutable requestDelay = 1000
+    let mutable requestDelay = config.BggRequestDelay
     let mutable lastRequestCompletion = DateTime.UnixEpoch
     let requestGate = PriorityGate()
 
