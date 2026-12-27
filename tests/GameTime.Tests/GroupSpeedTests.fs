@@ -106,3 +106,38 @@ let ``plays are compared at their player count, and the search only offers games
         let! unplayed = controller.Games("unplayed")
         Assert.DoesNotContain("data-game", content unplayed)
     }
+
+[<Fact>]
+let ``the search puts an exact title first, then the most rated, skipping games without enough plays`` () =
+    task {
+        use conn = new SqliteConnection(ScratchDatabase.connectionString.Value)
+
+        // IDs go up as ratings go down for even games and the other way for odd ones, so neither gives the order away.
+        // 2100 is the exact title and the least rated; every third game after it has too few plays.
+        let games =
+            [ for i in 1..30 ->
+                  {| Id = 2100 + i
+                     Title = $"Orderly {i}"
+                     UsersRated = (if i % 2 = 0 then 1000 - i else 100 + i)
+                     PlayCount = (if i % 3 = 0 then 19 else 20) |} ]
+
+        let! _ =
+            conn.ExecuteAsync(
+                """insert into Game (Id, Title, AddedAt, UpdateFinishedAt, FetchedPlays, TotalPlays, ItemType, UsersRated)
+                   values (@Id, @Title, '2020-01-01', '2026-12-15 12:00:00', 0, 0, 'boardgame', @UsersRated);
+                   insert into PlayAmountStats (GameId, Month, PlayerCount, UniquePlayers, MinutesPlayed, PlayCount)
+                   values (@Id, null, 3, 9, 0, @PlayCount)""",
+                {| Id = 2100; Title = "Orderly"; UsersRated = 1; PlayCount = 20 |} :: games
+            )
+
+        let expected =
+            games
+            |> List.filter (fun g -> g.PlayCount >= 20)
+            |> List.sortByDescending _.UsersRated
+            |> List.map _.Id
+            |> List.truncate (GroupSpeedQuery.MAX_MATCHES - 1)
+
+        use db = new DbContext()
+        let! found = GroupSpeedQuery(db).SearchGames("orderly")
+        Assert.Equal<int list>(2100 :: expected, found |> List.map _.Id)
+    }

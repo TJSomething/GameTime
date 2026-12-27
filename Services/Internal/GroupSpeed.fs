@@ -92,17 +92,24 @@ type GroupSpeedQuery(dbContext: DbContext) =
                 dbContext.GetConnection().QueryAsync<SpeedGame>(
                     $"""
 SELECT g.Id, g.Title, g.YearPublished
-FROM Game g
-WHERE g.Title LIKE @Pattern ESCAPE '\'
-  AND g.UpdateFinishedAt IS NOT NULL
-  -- Board games and expansions only, like the finder
-  AND g.ItemType IS NOT NULL
-  AND g.Id <> {Game.UNPUBLISHED_PROTOTYPE_ID}
-  AND EXISTS (
-      SELECT 1 FROM PlayAmountStats s
-      WHERE s.GameId = g.Id AND s.Month IS NULL AND s.PlayerCount > 0 AND s.PlayCount >= @MinPlays)
--- An exact title first, so a short one isn't buried under longer titles that contain it
-ORDER BY g.Title LIKE @Exact ESCAPE '\' DESC, g.UsersRated DESC
+FROM (
+    SELECT Id, Title, YearPublished
+    FROM Game
+    WHERE Title LIKE @Pattern ESCAPE '\'
+      AND UpdateFinishedAt IS NOT NULL
+      -- Board games and expansions only, like the finder
+      AND ItemType IS NOT NULL
+      AND Id <> {Game.UNPUBLISHED_PROTOTYPE_ID}
+    -- An exact title first, so a short one isn't buried under longer titles that contain it
+    ORDER BY Title LIKE @Exact ESCAPE '\' DESC, UsersRated DESC
+    -- No limit, but having one makes SQLite sort before checking play counts below. That check is slow, and a short
+    -- search matches thousands of titles, so it should stop once there are enough. SQL doesn't promise that the order
+    -- carries through, but SQLite keeps it, and an ORDER BY outside would check every match again.
+    LIMIT -1
+) g
+WHERE EXISTS (
+    SELECT 1 FROM PlayAmountStats s
+    WHERE s.GameId = g.Id AND s.Month IS NULL AND s.PlayerCount > 0 AND s.PlayCount >= @MinPlays)
 LIMIT @Max
                     """,
                     {| Pattern = $"%%{escaped}%%"
