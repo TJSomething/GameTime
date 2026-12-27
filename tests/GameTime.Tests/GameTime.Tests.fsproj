@@ -19,6 +19,7 @@
         <Compile Include="GameFinderQueryTests.fs" />
         <Compile Include="GameSearchTests.fs" />
         <Compile Include="FinderCacheTests.fs" />
+        <Compile Include="TitleFoldingTests.fs" />
         <Compile Include="GroupSpeedTests.fs" />
         <Compile Include="BggUserPlaysTests.fs" />
     </ItemGroup>

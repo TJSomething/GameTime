@@ -82,26 +82,37 @@ type LoggedTimeRow =
 type GroupSpeedQuery(dbContext: DbContext) =
     static member MAX_MATCHES = 10
 
-    /// Games with enough logged plays to compare against whose titles contain the text, most rated first
+    /// Games with enough logged plays to compare against whose titles contain the text, most rated first. Accents,
+    /// punctuation and case don't matter; text without letters or digits finds nothing.
     member this.SearchGames(text: string) =
         task {
-            let escaped = text.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")
+            let folded = TitleFolding.fold text
+
+            if folded = "" then
+                return []
+            else
+
+            let connection = dbContext.GetConnection()
+            connection.CreateFunction(
+                "fold_title",
+                Func<string, string>(fun title -> if isNull title then null else TitleFolding.fold title),
+                isDeterministic = true)
 
             // language=sql
             let! games =
-                dbContext.GetConnection().QueryAsync<SpeedGame>(
+                connection.QueryAsync<SpeedGame>(
                     $"""
 SELECT g.Id, g.Title, g.YearPublished
 FROM (
     SELECT Id, Title, YearPublished
     FROM Game
-    WHERE Title LIKE @Pattern ESCAPE '\'
+    WHERE instr(fold_title(Title), @Folded) > 0
       AND UpdateFinishedAt IS NOT NULL
       -- Board games and expansions only, like the finder
       AND ItemType IS NOT NULL
       AND Id <> {Game.UNPUBLISHED_PROTOTYPE_ID}
     -- An exact title first, so a short one isn't buried under longer titles that contain it
-    ORDER BY Title LIKE @Exact ESCAPE '\' DESC, UsersRated DESC
+    ORDER BY fold_title(Title) = @Folded DESC, UsersRated DESC
     -- No limit, but having one makes SQLite sort before checking play counts below. That check is slow, and a short
     -- search matches thousands of titles, so it should stop once there are enough. SQL doesn't promise that the order
     -- carries through, but SQLite keeps it, and an ORDER BY outside would check every match again.
@@ -112,8 +123,7 @@ WHERE EXISTS (
     WHERE s.GameId = g.Id AND s.Month IS NULL AND s.PlayerCount > 0 AND s.PlayCount >= @MinPlays)
 LIMIT @Max
                     """,
-                    {| Pattern = $"%%{escaped}%%"
-                       Exact = escaped
+                    {| Folded = folded
                        MinPlays = GameFinderQuery.MIN_PLAYS
                        Max = GroupSpeedQuery.MAX_MATCHES |})
             PreserveRecordFields<SpeedGame>

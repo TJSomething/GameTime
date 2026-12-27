@@ -98,11 +98,15 @@ let ``plays are compared at their player count, and the search only offers games
         Assert.DoesNotContain("data-minutes=\"46\"", userPlays)
         Assert.Contains("Ann &lt;3", userPlays)
 
-        // The % is literal, not a wildcard
+        // Punctuation is ignored, so the % isn't a wildcard
         let! literal = controller.Games("100% sp")
         Assert.Contains("data-game=\"2001\"", content literal)
         let! wildcard = controller.Games("1%speedy")
         Assert.DoesNotContain("data-game", content wildcard)
+        let! onlyPunctuation = controller.Games("%")
+        Assert.DoesNotContain("data-game", content onlyPunctuation)
+        let! accented = controller.Games("spéedy game")
+        Assert.Contains("data-game=\"2001\"", content accented)
         let! unplayed = controller.Games("unplayed")
         Assert.DoesNotContain("data-game", content unplayed)
     }
