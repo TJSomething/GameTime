@@ -33,6 +33,15 @@ type ListingView =
                      }
                      |> Seq.toList) ] ]
         
+    /// Shows an em dash for 0 players, which means that whoever logged the plays didn't say who played. It's done here
+    /// because the percentile table is cached with the 0 in it.
+    static let dashUnknownPlayers (cells: string seq seq) =
+        cells
+        |> Seq.map (fun row ->
+            match List.ofSeq row with
+            | "0" :: rest -> Seq.ofList ("\u2014" :: rest)
+            | row -> Seq.ofList row)
+
     static member Render
         (
             id: int,
@@ -91,9 +100,9 @@ type ListingView =
                        h2 [] [ str "Player counts" ]
                        div [ _class "overflow-auto" ] (renderTable playerCountRatingTable)
                        h2 [] [ str "Percentiles for play time (minutes)" ]
-                       div [ _class "overflow-auto" ] (renderTable percentileTable)
+                       div [ _class "overflow-auto" ] (percentileTable |> dashUnknownPlayers |> renderTable)
                        h2 [] [ str "Plays per month" ]
-                       div [ _class "overflow-auto" ] (renderTable monthlyPlayTable)
+                       div [ _class "overflow-auto" ] (monthlyPlayTable |> dashUnknownPlayers |> renderTable)
                        p [] [ str $"Updated at: {updatedAt}" ] ]
              | "Loading" ->
                  List.concat
