@@ -31,6 +31,20 @@ type SpeedController(dbContext: DbContext, gameFetcher: GameFetcherService, conf
             | _ -> None)
         |> Seq.toList
 
+    /// How a play's length compares with the logged times for its game and player count
+    static let compare (times: Map<int * int, LoggedTimes>) (gameId: int) (players: int option) (minutes: int option) =
+        match players, minutes with
+        | Some players, Some minutes ->
+            let logged =
+                times.TryFind((gameId, players)) |> Option.defaultValue { PlayCount = 0; Percentiles = [] }
+
+            match GroupSpeed.percentileOf logged.Percentiles minutes with
+            | Some percentile when logged.PlayCount >= GameFinderQuery.MIN_PLAYS ->
+                let typical = logged.Percentiles |> List.minBy (fun (p, _) -> abs (p - 50)) |> snd
+                Compared(percentile, typical)
+            | _ -> TooFewPlays logged.PlayCount
+        | _ -> Incomplete
+
     member private this.Compare(context: HttpContext) =
         task {
             let entered = parsePlays context.Request.Query
@@ -40,25 +54,11 @@ type SpeedController(dbContext: DbContext, gameFetcher: GameFetcherService, conf
             let! times = query.GetLoggedTimes(ids)
 
             return
-                [ for id, players, minutes in entered do
-                      match games.TryFind id with
-                      | None -> ()
-                      | Some game ->
-                          let comparison =
-                              match players, minutes with
-                              | Some players, Some minutes ->
-                                  match times.TryFind((id, players)) with
-                                  | Some logged when logged.PlayCount >= GameFinderQuery.MIN_PLAYS ->
-                                      match GroupSpeed.percentileOf logged.Percentiles minutes with
-                                      | Some percentile ->
-                                          let typical = logged.Percentiles |> List.minBy (fun (p, _) -> abs (p - 50)) |> snd
-                                          Compared(percentile, typical)
-                                      | None -> TooFewPlays 0
-                                  | Some logged -> TooFewPlays logged.PlayCount
-                                  | None -> TooFewPlays 0
-                              | _ -> Incomplete
-
-                          { Game = game; Players = players; Minutes = minutes }, comparison ]
+                entered
+                |> List.choose (fun (id, players, minutes) ->
+                    games.TryFind id
+                    |> Option.map (fun game ->
+                        { Game = game; Players = players; Minutes = minutes }, compare times id players minutes))
         }
 
     member this.Page(context: HttpContext) =
