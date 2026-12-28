@@ -1,5 +1,7 @@
 // @ts-check
 
+import { latest, load, pathBase, setBusy, settings } from "./helpers.js";
+
 (() => {
     const search = document.getElementById("game-search");
     const matches = document.getElementById("game-matches");
@@ -7,49 +9,10 @@
     const template = document.getElementById("play-template");
     const results = document.getElementById("results");
     const status = document.getElementById("results-status");
-    const pathBase = document.currentScript?.getAttribute("data-path-base") ?? "";
-    const maxPlays = Number(document.currentScript?.getAttribute("data-max-plays"));
+    const maxPlays = Number(settings.maxPlays);
 
     if (!(search instanceof HTMLInputElement) || !matches || !(form instanceof HTMLFormElement)
         || !(template instanceof HTMLTemplateElement) || !results || !status) return;
-
-    /**
-     * Runs only the latest call, after a pause, and cancels the one before
-     *
-     * @param {(signal: AbortSignal) => Promise<void>} action
-     */
-    const latest = (action) => {
-        /** @type {number | undefined} */
-        let timer;
-        /** @type {AbortController | undefined} */
-        let inFlight;
-
-        return () => {
-            clearTimeout(timer);
-            inFlight?.abort();
-            const controller = new AbortController();
-            inFlight = controller;
-            timer = setTimeout(() => action(controller.signal), 300);
-        };
-    };
-
-    /**
-     * @param {string} url
-     * @param {HTMLElement} target
-     * @param {AbortSignal} signal
-     * @param {string} errorHtml
-     */
-    const load = async (url, target, signal, errorHtml) => {
-        let html = errorHtml;
-        try {
-            const resp = await fetch(url, { signal });
-            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-            html = await resp.text();
-        } catch (e) {
-            if (!signal.aborted) console.error(e);
-        }
-        if (!signal.aborted) target.innerHTML = html;
-    };
 
     const showMatches = latest(async (signal) => {
         const query = search.value.trim();
@@ -83,8 +46,7 @@
     const markStale = () => {
         const stale = formParams() !== shownParams;
         results.classList.toggle("stale", stale);
-        if (stale) status.setAttribute("aria-busy", "true");
-        else status.removeAttribute("aria-busy");
+        setBusy(status, stale);
     };
 
     const loadResults = latest(async (signal) => {

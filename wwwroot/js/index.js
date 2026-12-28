@@ -1,35 +1,13 @@
 // @ts-check
 
+import { latest, pathBase, setBusy, settings } from "./helpers.js";
+
 (() => {
     const search = document.getElementById("search");
     const results = document.getElementById("results");
-    const token = document.currentScript?.getAttribute("data-token");
-    const pathBase = document.currentScript?.getAttribute("data-path-base") ?? "";
+    const token = settings.token;
     
     if (!(results instanceof HTMLUListElement) || !(search instanceof HTMLInputElement) || !token) return;
-    
-    /**
-     * @type {number | undefined}
-     */
-    let debounceTimer;
-    let latestJobTime = 0;
-
-    /**
-     * @param {() => void} action
-     * @param {number} time
-     */
-    const debounce = (action, time) => {
-        if (debounceTimer) {
-            clearTimeout(debounceTimer);
-            debounceTimer = undefined;
-        }
-
-        debounceTimer = setTimeout(() => {
-            action();
-            clearTimeout(debounceTimer);
-            debounceTimer = undefined;
-        }, time);
-    };
     
     /** @typedef {{id: string, name: string, year: string|null}} Game */
 
@@ -61,10 +39,11 @@
     }
 
     /**
-     * @param params {{query: string, exact?: boolean}}
+     * @param {{query: string, exact?: boolean}} params
+     * @param {AbortSignal} signal
      * @returns {Promise<Game[]>}
      */
-    const searchForGame = async (params) => {
+    const searchForGame = async (params, signal) => {
         const url = new URL("https://boardgamegeek.com/xmlapi2/search?type=boardgame");
         url.searchParams.set("query", params.query);
         if (params.exact) {
@@ -74,6 +53,7 @@
         const resp = await fetch(url, {
             method: "GET",
             mode: "cors",
+            signal,
             headers: {
                 "Authorization": `Bearer ${token}`,
             },
@@ -88,55 +68,52 @@
      * Looks a game ID up on GameTime itself rather than BGG, whose errors reach the browser as CORS errors
      *
      * @param {string} id
+     * @param {AbortSignal} signal
      * @returns {Promise<string>} the list item to show, or an empty string if there's no such game
      */
-    const getResultById = async (id) => {
-        const resp = await fetch(`${pathBase}/game/${id}/search-result`);
+    const getResultById = async (id, signal) => {
+        const resp = await fetch(`${pathBase}/game/${id}/search-result`, { signal });
         return resp.ok ? await resp.text() : "";
     }
 
     /**
      * @param {string} query
+     * @param {AbortSignal} signal
      * @returns {Promise<Game[]>}
      */
-    const searchByName = async (query) => {
-        const items = await searchForGame({ query });
+    const searchByName = async (query, signal) => {
+        const items = await searchForGame({ query }, signal);
 
         // Handle small searches
         if (items.length > 50) {
-            const exactMatches = await searchForGame({ query, exact: true });
+            const exactMatches = await searchForGame({ query, exact: true }, signal);
             items.unshift(...exactMatches);
         }
 
         return items;
     }
 
-    const onSearch = async () => {
-        const jobStart = Date.now();
-        latestJobTime = jobStart;
-        
+    const onSearch = latest(async (signal) => {
         results.innerHTML = "";
 
         if (!search.value) {
-            results.removeAttribute("aria-busy");
+            setBusy(results, false);
             return;
         }
 
-        results.setAttribute("aria-busy", "true");
+        setBusy(results, true);
         const query = search.value;
         // Also handle literal IDs
         const isId = Number(query).toString() === query;
 
         // Separately, so that one failing doesn't lose the other's results
         const [idSearch, nameSearch] = await Promise.allSettled([
-            isId ? getResultById(query) : "",
-            searchByName(query),
+            isId ? getResultById(query, signal) : "",
+            searchByName(query, signal),
         ]);
         
-        // Abort if a newer request was issued
-        if (jobStart < latestJobTime) {
-            return;
-        }
+        // A newer search is coming
+        if (signal.aborted) return;
 
         const idResult = idSearch.status === "fulfilled" ? idSearch.value : "";
         results.innerHTML = idResult;
@@ -165,8 +142,8 @@
             results.appendChild(elem);
         }
 
-        results.removeAttribute("aria-busy");
-    };
+        setBusy(results, false);
+    }, 500);
 
-    search.addEventListener("keydown", () => debounce(onSearch, 500));
+    search.addEventListener("keydown", onSearch);
 })();

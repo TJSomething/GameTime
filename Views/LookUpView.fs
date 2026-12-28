@@ -89,4 +89,4 @@ type LookUpView =
                       ul [] (renderGameList randomGames)]]
               h2 [] [ str "Statistics" ]
               p [] [ str $"Games loaded: {gameCount:N0}" ]
-              script [ _data "token" bggToken; _data "path-base" pathBase; _src $"{pathBase}/js/index.js" ] [] ])
+              script [ _data "token" bggToken; _data "path-base" pathBase; _type "module"; _src $"{pathBase}/js/index.js?v=2" ] [] ])

@@ -310,4 +310,4 @@ type SpeedView =
               ]
               script [ _data "path-base" pathBase
                        _data "max-plays" (string SpeedView.MAX_PLAYS)
-                       _src $"{pathBase}/js/speed.js" ] [] ]
+                       _type "module"; _src $"{pathBase}/js/speed.js?v=2" ] [] ]

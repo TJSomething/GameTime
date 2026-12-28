@@ -305,4 +305,4 @@ type FinderView =
                   span [ _id "results-status"; _style "position: absolute; top: 0; right: 0" ] []
                   div [ _id "results"; attr "aria-live" "polite" ] [ FinderView.RenderResults(pathBase, query, collection, results) ]
               ]
-              script [ _data "path-base" pathBase; _src $"{pathBase}/js/find.js" ] [] ]
+              script [ _data "path-base" pathBase; _type "module"; _src $"{pathBase}/js/find.js?v=2" ] [] ]

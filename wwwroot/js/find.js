@@ -1,11 +1,12 @@
 // @ts-check
 
+import { pathBase, setBusy } from "./helpers.js";
+
 (() => {
     const form = document.getElementById("finder");
     const results = document.getElementById("results");
     // Shows Pico's spinner without moving the results (see FinderView)
     const status = document.getElementById("results-status");
-    const pathBase = document.currentScript?.getAttribute("data-path-base") ?? "";
     // Submits the username (see FinderView)
     const apply = document.getElementById("finder-collection-apply");
     // Empties the username and searches all games again (see FinderView)
@@ -57,15 +58,10 @@
         if (clear) clear.hidden = username(params) === "";
     };
 
-    const setBusy = (/** @type {boolean} */ busy) => {
-        if (busy) status.setAttribute("aria-busy", "true");
-        else status.removeAttribute("aria-busy");
-    };
-
     const update = async () => {
         if (!form.checkValidity()) {
             // Nothing is coming until a field is fixed; the results stay dimmed
-            if (!inFlight) setBusy(false);
+            if (!inFlight) setBusy(status, false);
             return;
         }
 
@@ -76,7 +72,7 @@
         const controller = new AbortController();
         inFlight = controller;
 
-        setBusy(true);
+        setBusy(status, true);
         try {
             const resp = await fetch(`${pathBase}/find/results?${params}`, { signal: controller.signal });
             if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
@@ -95,7 +91,7 @@
             if (inFlight === controller) {
                 inFlight = undefined;
                 // A search may already be waiting out its debounce
-                if (debounceTimer === undefined) setBusy(false);
+                if (debounceTimer === undefined) setBusy(status, false);
             }
         }
     };
@@ -103,7 +99,7 @@
     const schedule = () => {
         clearTimeout(debounceTimer);
         // Spin from now, not only once the request goes out, so the dimmed results don't look abandoned
-        if (form.checkValidity()) setBusy(true);
+        if (form.checkValidity()) setBusy(status, true);
         debounceTimer = setTimeout(() => {
             debounceTimer = undefined;
             update();
