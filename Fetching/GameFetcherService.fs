@@ -38,7 +38,7 @@ type GameFetcherService(serviceProvider: IServiceProvider, logger: ILogger<GameF
                 FetchMetrics.gameQueuedByIdle ()
                 gameInitializationProcessor.Enqueue(id, kind)),
             getActiveJobCount = jobTracker.GetJobCount,
-            fetcher = fetcher
+            download = (fun url priority -> fetcher.downloadXmlAsync(url, priority))
         )
 
     let collectionFetchProcessor =
