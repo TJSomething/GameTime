@@ -16,7 +16,8 @@ open Dapper
 open Dapper.FSharp.SQLite
 
 type private PlayStatus =
-    | FetchNextPage of duplicatePlayCount: int64
+    /// playsRead counts BGG's plays, with or without a length; duplicatePlayCount only the stored ones, with a length
+    | FetchNextPage of playsRead: int * duplicatePlayCount: int64
     | FetchDone
     
 type private ParsedPlay =
@@ -24,7 +25,7 @@ type private ParsedPlay =
       Play: Play }
 
 type PlayFetchProcessor(
-    fetcher: XmlFetcher,
+    download: string -> FetchPriority -> Task<XDocument>,
     serviceProvider: IServiceProvider,
     playJobChannel: ChannelReader<int * FetchPriority>,
     jobTracker: ActiveJobTracker
@@ -95,7 +96,7 @@ type PlayFetchProcessor(
         task {
             let url = $"https://boardgamegeek.com/xmlapi2/plays?id=%d{id}&page=%d{page}"
     
-            return! fetcher.downloadXmlAsync(url, priority)
+            return! download url priority
         }
     
     let writePlayPage (db: DbContext) (id: int) (xmlDoc: XDocument) (prevStatus: PlayStatus) =
@@ -136,10 +137,12 @@ type PlayFetchProcessor(
                     |> Seq.map _.Play
                     |> Seq.toList
             
-                let mutable duplicateCount =
+                let playsReadBefore, duplicatesBefore =
                     match prevStatus with
-                    | FetchNextPage c -> c
-                    | _ -> 0
+                    | FetchNextPage(playsRead, duplicates) -> playsRead, duplicates
+                    | FetchDone -> 0, 0L
+
+                let mutable duplicateCount = duplicatesBefore
 
                 if List.length plays > 0 then
                     let newIds = plays |> Seq.map _.Id |> List.ofSeq
@@ -166,7 +169,13 @@ type PlayFetchProcessor(
 
                     ()
             
-                return FetchNextPage(duplicatePlayCount = duplicateCount)
+                // Plays logged since the first page push the rest back, repeating some, but they raise the total as much
+                let playsRead = playsReadBefore + pagePlayCount
+
+                if playsRead >= total then
+                    return FetchDone
+                else
+                    return FetchNextPage(playsRead, duplicateCount)
         }
         
     
@@ -271,8 +280,9 @@ type PlayFetchProcessor(
                     let finalize () =
                         DbError.retryWhileLocked stoppingToken (fun () -> finalizePlays dbContext id)
 
-                    let mutable page = 0
-                    let mutable status = FetchNextPage 0L
+                    // BGG counts pages from 1, and answers page 0 with page 1's plays
+                    let mutable page = 1
+                    let mutable status = FetchNextPage(0, 0L)
                     
                     try
                         while (not stoppingToken.IsCancellationRequested && status <> FetchDone) do
@@ -289,7 +299,7 @@ type PlayFetchProcessor(
                             match status with
                             | FetchDone ->
                                 do! finalize ()
-                            | FetchNextPage c when c > 1000 ->
+                            | FetchNextPage(_, duplicates) when duplicates > 1000 ->
                                 status <- FetchDone
                                 do! finalize ()
                             | _ -> ()

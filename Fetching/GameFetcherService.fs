@@ -25,7 +25,7 @@ type GameFetcherService(serviceProvider: IServiceProvider, logger: ILogger<GameF
 
     let playFetchProcessor =
         PlayFetchProcessor(
-            fetcher = fetcher,
+            download = (fun url priority -> fetcher.downloadXmlAsync(url, priority)),
             serviceProvider = serviceProvider,
             playJobChannel = playFetchQueue.Reader,
             jobTracker = jobTracker

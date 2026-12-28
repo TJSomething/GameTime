@@ -22,6 +22,7 @@
         <Compile Include="TitleFoldingTests.fs" />
         <Compile Include="GroupSpeedTests.fs" />
         <Compile Include="BggUserPlaysTests.fs" />
+        <Compile Include="PlayFetchTests.fs" />
     </ItemGroup>
 
     <ItemGroup>

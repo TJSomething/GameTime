@@ -44,7 +44,7 @@ sequenceDiagram
     BGG->>GameInitializationProcessor: game metadata
     GameInitializationProcessor->>Database: game metadata
     GameInitializationProcessor->>PlayFetchProcessor: game ID
-    loop until an empty page
+    loop until every play is read, or enough are already stored
         PlayFetchProcessor->>BGG: request plays
         BGG->>PlayFetchProcessor: plays
         PlayFetchProcessor->>Database: plays
