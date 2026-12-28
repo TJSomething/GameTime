@@ -8,7 +8,7 @@ open System.Threading.Tasks
 open Prometheus
 open Xunit
 
-open GameTime.Services.Internal
+open GameTime.Fetching
 
 type StubHandler(respond: unit -> HttpResponseMessage) =
     inherit HttpMessageHandler()

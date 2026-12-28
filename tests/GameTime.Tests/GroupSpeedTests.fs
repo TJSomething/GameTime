@@ -7,10 +7,10 @@ open Microsoft.AspNetCore.Http.HttpResults
 open Microsoft.Data.Sqlite
 open Xunit
 
-open GameTime.Controllers
+open GameTime.Common
 open GameTime.Data
-open GameTime.Services
-open GameTime.Services.Internal
+open GameTime.Fetching
+open GameTime.Speed
 
 let times = [ 10, 30; 25, 60; 50, 60; 75, 60; 90, 120 ]
 

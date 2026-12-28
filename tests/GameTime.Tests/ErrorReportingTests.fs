@@ -13,7 +13,7 @@ open Sentry.Extensibility
 open Sentry.Protocol.Envelopes
 open Xunit
 
-open GameTime.Services.ErrorReporting
+open GameTime.Common.ErrorReporting
 
 [<Fact>]
 let ``a repeated error is sent once per interval, separately from other errors`` () =

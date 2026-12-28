@@ -4,8 +4,8 @@ open System.Diagnostics
 open System.Net
 open System.Net.Sockets
 open System.Text
-open GameTime.Services
-open GameTime.Services.Internal
+open GameTime.Common
+open GameTime.Fetching
 open Microsoft.Extensions.Logging.Abstractions
 open Xunit
 

@@ -4,9 +4,15 @@ namespace GameTime
 
 open System
 open System.Threading.Tasks
+open GameTime.Common
 open GameTime.Data
-open GameTime.Middleware
-open GameTime.Services.Identity
+open GameTime.Fetching
+open GameTime.Finder
+open GameTime.Speed
+open GameTime.Games
+open GameTime.LookUp
+open GameTime.Reporting
+open GameTime.Accounts
 open Microsoft.AspNetCore.Builder
 open Microsoft.AspNetCore.Http
 open Microsoft.AspNetCore.Identity
@@ -18,8 +24,6 @@ open Microsoft.Extensions.Hosting
 open Microsoft.Extensions.Logging
 open Microsoft.Extensions.Primitives
 
-open GameTime.Controllers
-open GameTime.Services
 open Prometheus
 
 module Program =

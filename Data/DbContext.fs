@@ -7,7 +7,6 @@ open System.Threading.Tasks
 open Dapper
 open Dapper.FSharp.SQLite
 open GameTime.Data.Entities
-open GameTime.Services.Identity
 open Microsoft.Data.Sqlite
 open Microsoft.Extensions.Configuration
 

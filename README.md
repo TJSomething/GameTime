@@ -78,6 +78,23 @@ When a new version has database migrations to run, `MaintenanceServer` answers
 in the real server's place until they finish: a "GameTime is being updated" page
 with a 503, or a 200 for the `HEAD` requests that status checks use.
 
+## Code layout
+
+Code is grouped by what it's for, so a feature's queries, services, view and controller are together. F# compiles files in
+the order that `GameTime.fsproj` lists them, so each folder can only use the ones before it:
+
+- `Common`: what isn't about games, such as configuration, error reporting, restarting workers and the page layout
+- `Data`: the database, its entities and migrations, and the cache kept in it
+- `Fetching`: getting games, plays, collections and users' plays from BGG, and working out the stats stored with them
+- `Finder`: the front page, which finds games by player count and length
+- `Speed`: the page that estimates how fast a group plays
+- `LookUp`: looking a game up by name, and the lists of games on that page
+- `Games`: a game's page
+- `Reporting`: SQL reports for admins
+- `Accounts`: logging in and registering
+
+`Program.fs` puts them together. Each folder's namespace is `GameTime.` and its name.
+
 ## Configuration
 
 Application-specific settings are set with settings.json or with the `GAMETIME_` environment variable prefix:

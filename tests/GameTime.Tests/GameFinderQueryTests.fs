@@ -7,7 +7,8 @@ open Microsoft.Data.Sqlite
 open Xunit
 
 open GameTime.Data
-open GameTime.Services.Internal
+open GameTime.Fetching
+open GameTime.Finder
 
 /// The month games are fetched in, as PlayStats.dateToMonth numbers them
 let fetchMonth = PlayStats.dateToMonth (DateOnly(2026, 12, 15))

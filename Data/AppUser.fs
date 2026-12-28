@@ -1,4 +1,4 @@
-namespace GameTime.Services.Identity
+namespace GameTime.Data
 
 [<CLIMutable>]
 type AppUser =

@@ -8,7 +8,7 @@ open PolyType.ReflectionProvider
 open Xunit
 
 open GameTime.Data
-open GameTime.Services.Internal
+open GameTime.Fetching
 
 /// The 'T of every CacheEntry<'K, 'T> that GameTime defines as a static member or module value
 let cachedTypes =

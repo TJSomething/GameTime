@@ -6,7 +6,7 @@ open System.Net.Http
 open System.Net.Sockets
 open Xunit
 
-open GameTime.Services
+open GameTime.Common
 
 let freePort () =
     use listener = new TcpListener(IPAddress.Loopback, 0)

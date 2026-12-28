@@ -11,9 +11,10 @@ open Microsoft.Extensions.DependencyInjection
 open Microsoft.Extensions.Logging.Abstractions
 open Xunit
 
+open GameTime.Common
 open GameTime.Data
-open GameTime.Services
-open GameTime.Services.Internal
+open GameTime.Fetching
+open GameTime.Reporting
 
 let execute (conn: SqliteConnection) sql =
     use command = conn.CreateCommand()

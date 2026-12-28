@@ -5,7 +5,7 @@ open System.Globalization
 open System.Text
 open Xunit
 
-open GameTime.Services.Internal
+open GameTime.Speed
 
 [<Theory>]
 [<InlineData("Heat: Pedal to the Metal", "heat pedal to the metal")>]

@@ -9,10 +9,10 @@ open Microsoft.Extensions.DependencyInjection
 open Microsoft.Extensions.Logging.Abstractions
 open Xunit
 
-open GameTime.Controllers
+open GameTime.Common
 open GameTime.Data
-open GameTime.Services
-open GameTime.Services.Internal
+open GameTime.Fetching
+open GameTime.Finder
 
 /// Not in the database, so it can only come from the cache
 let marker =

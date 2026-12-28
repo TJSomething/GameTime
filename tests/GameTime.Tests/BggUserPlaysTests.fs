@@ -3,7 +3,7 @@ module GameTime.Tests.BggUserPlaysTests
 open System.Xml.Linq
 open Xunit
 
-open GameTime.Services.Internal
+open GameTime.Fetching
 
 let play (attrs: string) (players: string) =
     $"""<play id="1" date="2026-12-01" {attrs}><item name="Catan" objecttype="thing" objectid="13"/>{players}</play>"""

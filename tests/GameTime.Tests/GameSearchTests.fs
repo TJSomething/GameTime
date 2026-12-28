@@ -6,10 +6,11 @@ open Microsoft.AspNetCore.Http.HttpResults
 open Microsoft.Data.Sqlite
 open Xunit
 
-open GameTime.Controllers
+open GameTime.Common
 open GameTime.Data
 open GameTime.Data.Entities
-open GameTime.Services
+open GameTime.Fetching
+open GameTime.Games
 
 [<Fact>]
 let ``searching by ID lists games that are loaded or could be, but not other BGG items`` () =
