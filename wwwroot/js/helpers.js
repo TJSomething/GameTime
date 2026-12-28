@@ -1,7 +1,7 @@
 // @ts-check
 
-// Shared by the pages' scripts, which are modules so that they can import this. The ?v=2 on their URLs keeps browsers from
-// using a cached copy from before that, which wouldn't work as a module.
+// Shared by the pages' scripts, which are modules so that they can import this. Raise the ?v= on
+// their URLs when they change along with the markup, so that browsers don't run a cached copy against the new page.
 
 /** The data attributes on the page's script tag. A module can't find its own tag with document.currentScript. */
 export const settings = /** @type {HTMLElement | null} */ (document.querySelector("script[data-path-base]"))?.dataset ?? {};

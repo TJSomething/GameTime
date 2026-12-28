@@ -30,23 +30,23 @@ type LoginView =
             "GameTime"
             ([
                 (if message <> "" then
-                     [span [_id "message"] [article [_class "card"] [ str message ]]]
+                     [span [_id "message"] [article [] [ str message ]]]
                  else
                      [span [_id "message"] []])
                 [
                     template [_id "message-template"] [
-                        article [_class "card"] []
+                        article [] []
                     ]
                     h2 [] [ str "Login" ]
-                    form [_class "form-group"; _id "login-form"] [
-                        label [_class "form-label"; _for "username"] [
+                    form [_id "login-form"] [
+                        label [_for "username"] [
                             str "Email"
                         ]
-                        input [_class "form-input"; _type "text"; _name "username"; _id "username"]
-                        label [_class "form-label"; _for "password"] [
+                        input [_type "text"; _name "username"; _id "username"]
+                        label [_for "password"] [
                             str "Password"
                         ]
-                        input [_class "form-input"; _type "password"; _name "password"; _id "password"]
+                        input [_type "password"; _name "password"; _id "password"]
                         input [
                             _type "submit"
                             _id "login"

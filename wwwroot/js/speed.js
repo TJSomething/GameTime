@@ -21,7 +21,7 @@ import { latest, load, pathBase, setBusy, settings } from "./helpers.js";
             return;
         }
         await load(`${pathBase}/speed/games?${new URLSearchParams({ q: query })}`, matches, signal,
-            "<li>Something went wrong searching. Please try again.</li>");
+            "<li class=\"game-matches__item\">Something went wrong searching. Please try again.</li>");
         // Make room for the matches, since the search box is often near the bottom of the screen
         if (!signal.aborted && matches.getBoundingClientRect().bottom > window.innerHeight) {
             document.getElementById("game-search-label")?.scrollIntoView();
@@ -45,7 +45,7 @@ import { latest, load, pathBase, setBusy, settings } from "./helpers.js";
     // Dims the results and spins while they're behind the form
     const markStale = () => {
         const stale = formParams() !== shownParams;
-        results.classList.toggle("stale", stale);
+        results.classList.toggle("results--stale", stale);
         setBusy(status, stale);
     };
 
@@ -96,7 +96,7 @@ import { latest, load, pathBase, setBusy, settings } from "./helpers.js";
 
     const updateLimit = () => {
         search.disabled = playCount() >= maxPlays;
-        for (const button of form.querySelectorAll(".another")) {
+        for (const button of form.querySelectorAll(".play__button--another")) {
             if (button instanceof HTMLButtonElement) button.disabled = search.disabled;
         }
         updatePicker();
@@ -168,7 +168,7 @@ import { latest, load, pathBase, setBusy, settings } from "./helpers.js";
         const play = button?.closest(".play");
         if (!button || !play) return;
 
-        if (button.matches(".another")) {
+        if (button.matches(".play__button--another")) {
             const id = play.querySelector("[name=game]");
             if (id instanceof HTMLInputElement) addPlay(id.value, play.querySelector("a")?.textContent ?? "", play);
             return;

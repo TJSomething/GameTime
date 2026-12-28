@@ -1,0 +1,94 @@
+/* Pico is in a layer so that anything here wins over it. Otherwise some of its selectors, such as
+   input:not([type=checkbox]), would beat a single class.
+
+   Classes are named by BEM: block, block__element and block--modifier, one class to a selector. The other classes in
+   the markup (container, grid, striped, overflow-auto, secondary, outline) are Pico's. IDs are for scripts and labels. */
+@import url("pico.indigo.min.css") layer(pico);
+
+/* The finder's search form */
+
+.finder { margin-bottom: calc(var(--pico-spacing) * 2) }
+
+/* Sets the username apart from the expansions checkbox above it */
+.finder__collection-label { margin-top: var(--pico-spacing) }
+
+/* Pico only styles helper text that follows an input, so this does the same for text that follows a group */
+.finder__help {
+    display: block;
+    margin-top: calc(var(--pico-spacing) * -0.75);
+    color: var(--pico-muted-color);
+}
+
+/* Results that a script replaces, on the finder and speed pages */
+
+.results-frame { position: relative }
+
+/* Scripts mark this aria-busy while loading, so Pico draws its spinner here. It's out of the flow: on the results
+   themselves, the spinner pushes the table down a line, and its white-space: nowrap (meant for buttons) stops titles
+   wrapping, widening the Game column. */
+.results-frame__status { position: absolute; top: 0; right: 0 }
+
+.results { transition: opacity 0.15s, filter 0.15s }
+
+/* The form describes something other than what these are for */
+.results--stale { opacity: 0.45; filter: grayscale(1) }
+
+/* Leaves room for the spinner */
+.results__summary { padding-inline-end: 1.5rem }
+
+/* This asks for what may have just been typed */
+.results--stale .results__incomplete { visibility: hidden }
+
+@media (prefers-reduced-motion: reduce) {
+    .results { transition: none }
+}
+
+/* A game's poll votes as a bar, whose shares get their widths and colors inline */
+
+.votes { display: flex; align-items: center; gap: 0.6rem }
+.votes__bar { display: flex; flex: none; width: 8rem; height: 0.75rem; border-radius: 3px; overflow: hidden }
+.votes__total { white-space: nowrap }
+
+/* What the bar's colors mean */
+
+.votes-key { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.875rem }
+.votes-key__answer { display: inline-flex; align-items: center; gap: 0.35rem }
+.votes-key__color { width: 0.75rem; height: 0.75rem; border-radius: 2px }
+
+/* A play in the speed page's form */
+
+.play {
+    display: grid;
+    grid-template-columns: 1fr 7rem 7rem auto auto;
+    gap: 0.25rem 0.5rem;
+    align-items: end;
+    margin-bottom: 0.75rem;
+}
+.play__game { align-self: center }
+.play__label { margin: 0; font-size: 0.875rem }
+.play__input { height: 2.5rem; margin: 0; padding: 0.25rem 0.6rem; font-size: 1rem }
+.play__button { width: auto; height: 2.5rem; margin: 0; padding: 0.25rem 0.6rem; font-size: 0.875rem }
+
+@media (max-width: 767px) {
+    .play { grid-template-columns: 1fr 1fr auto auto }
+    .play__game { grid-column: 1 / -1 }
+}
+
+/* Games found by the speed page's search */
+
+.game-matches { padding: 0 }
+.game-matches__item { list-style: none; margin-bottom: 0.25rem }
+.game-matches__button { width: 100%; margin: 0; padding: 0.4rem 0.75rem; text-align: start }
+
+/* Picking from a BGG user's plays */
+
+.user-plays__submit { white-space: nowrap }
+.user-plays__tools { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.5rem }
+.user-plays__filter { flex: 1 1 14rem; width: auto; height: 2.5rem; margin: 0 }
+.user-plays__tick { width: auto; height: 2.5rem; margin: 0; padding: 0.25rem 0.6rem; font-size: 0.875rem }
+.user-plays__list { max-height: 24rem; overflow: auto; margin-bottom: var(--pico-spacing) }
+.user-plays__table { margin: 0; font-size: 0.875rem }
+.user-plays__cell { padding: 0.35rem 0.5rem }
+.user-plays__cell--date { white-space: nowrap }
+.user-plays__label { display: flex; align-items: center; margin: 0; font-size: inherit }
+.user-plays__checkbox { flex: none; margin-top: 0 }

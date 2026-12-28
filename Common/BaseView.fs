@@ -3,8 +3,6 @@ namespace GameTime.Common
 open Giraffe.ViewEngine
 
 type BaseView () =
-    static member Divider = hr [ _class "divider" ]
-    
     static member Render(pathBase: string) (titleText: string) (content: XmlNode list) =
         html
             [ _lang "en" ]
@@ -14,7 +12,7 @@ type BaseView () =
                     meta [ _name "viewport"; _content "width=device-width, initial-scale=1" ]
                     meta [ _name "color-schema"; _content "light dark" ]
                     title [] [ str titleText ]
-                    link [ _rel "stylesheet"; _href $"{pathBase}/css/pico.indigo.min.css" ] ]
+                    link [ _rel "stylesheet"; _href $"{pathBase}/css/site.css" ] ]
               body
                   []
                   [ header

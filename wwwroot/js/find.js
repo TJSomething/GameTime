@@ -50,7 +50,7 @@ import { pathBase, setBusy } from "./helpers.js";
     // fixed, or a username not searched yet
     const markStale = () => {
         const params = formParams();
-        results.classList.toggle("stale", params.toString() !== shownParams);
+        results.classList.toggle("results--stale", params.toString() !== shownParams);
         // Fills in Apply while the username typed isn't the one searched, so it's clear what to press
         const username = (/** @type {URLSearchParams} */ p) => (p.get("collection") ?? "").trim();
         const pending = username(params) !== username(new URLSearchParams(shownParams));

@@ -40,9 +40,10 @@ type SpeedView =
 
     static let renderPlay (pathBase: string) (gameId: string) (name: string) (play: SpeedPlay option) =
         let numberInput (field: string) (labelText: string) (max: int) (value: int option) =
-            label [] [
+            label [ _class "play__label" ] [
                 str labelText
                 input [ _type "number"
+                        _class "play__input"
                         _name field
                         _min "1"
                         _max (string max)
@@ -51,12 +52,12 @@ type SpeedView =
             ]
 
         fieldset [ _class "play"; attr "aria-label" name ] [
-            a [ _href $"{pathBase}/game/{gameId}" ] [ str name ]
+            a [ _href $"{pathBase}/game/{gameId}"; _class "play__game" ] [ str name ]
             input [ _type "hidden"; _name "game"; _value gameId ]
             numberInput "players" "Players" SpeedView.MAX_PLAYERS (play |> Option.bind _.Players)
             numberInput "minutes" "Minutes" SpeedView.MAX_MINUTES (play |> Option.bind _.Minutes)
-            button [ _type "button"; _class "outline another"; _title "Add another play of this game" ] [ str "Another" ]
-            button [ _type "button"; _class "secondary outline remove"; _title "Remove this play" ] [ str "Remove" ]
+            button [ _type "button"; _class "outline play__button play__button--another"; _title "Add another play of this game" ] [ str "Another" ]
+            button [ _type "button"; _class "secondary outline play__button play__button--remove"; _title "Remove this play" ] [ str "Remove" ]
         ]
 
     static member MAX_PLAYERS = 99
@@ -67,15 +68,15 @@ type SpeedView =
     static member RenderMatches(pathBase: string, games: SpeedGame list) =
         match games with
         | [] ->
-            [ li [] [
+            [ li [ _class "game-matches__item" ] [
                   str "No loaded games with enough logged plays match. "
                   a [ _href $"{pathBase}/lookup" ] [ str "Look the game up" ]
                   str " to load it."
               ] ]
         | _ ->
             [ for g in games do
-                  li [] [
-                      button [ _type "button"; _class "secondary outline"; _data "game" (string g.Id) ] [ str (title g) ]
+                  li [ _class "game-matches__item" ] [
+                      button [ _type "button"; _class "secondary outline game-matches__button"; _data "game" (string g.Id) ] [ str (title g) ]
                   ] ]
         |> RenderView.AsString.htmlNodes
 
@@ -106,24 +107,25 @@ type SpeedView =
                           loaded in GameTime yet."
                 ]
                 if not listed.IsEmpty then
-                    div [ _class "user-plays-tools" ] [
+                    div [ _class "user-plays__tools" ] [
                         input [ _type "search"
                                 _id "user-plays-filter"
+                                _class "user-plays__filter"
                                 _placeholder "Filter by game or player"
                                 attr "aria-label" "Filter by game or player"
                                 _autocomplete "off" ]
-                        button [ _type "button"; _id "user-plays-each"; _class "secondary outline"
+                        button [ _type "button"; _id "user-plays-each"; _class "secondary outline user-plays__tick"
                                  _title "Tick the latest listed play of each game you haven't added" ] [
                             str "Tick one of each game"
                         ]
-                        button [ _type "button"; _id "user-plays-none"; _class "secondary outline" ] [ str "Untick all" ]
+                        button [ _type "button"; _id "user-plays-none"; _class "secondary outline user-plays__tick" ] [ str "Untick all" ]
                     ]
-                    div [ _class "user-plays-list"; _tabindex "0"; attr "role" "region"; attr "aria-label" "Logged plays" ] [
-                        table [ _class "striped" ] [
+                    div [ _class "user-plays__list"; _tabindex "0"; attr "role" "region"; attr "aria-label" "Logged plays" ] [
+                        table [ _class "striped user-plays__table" ] [
                             thead [] [
                                 tr [] [
                                     for header in [ "Game"; "Date"; "Players"; "Minutes"; "With" ] do
-                                        th [] [ str header ]
+                                        th [ _class "user-plays__cell" ] [ str header ]
                                 ]
                             ]
                             tbody [] [
@@ -132,11 +134,16 @@ type SpeedView =
                                          _data "name" (title game)
                                          _data "players" (string play.Players)
                                          _data "minutes" (string play.Minutes) ] [
-                                        td [] [ label [] [ input [ _type "checkbox" ]; str (title game) ] ]
-                                        td [] [ str play.Date ]
-                                        td [] [ str (string play.Players) ]
-                                        td [] [ str (string play.Minutes) ]
-                                        td [] [ str (String.concat ", " play.Names) ]
+                                        td [ _class "user-plays__cell" ] [
+                                            label [ _class "user-plays__label" ] [
+                                                input [ _type "checkbox"; _class "user-plays__checkbox" ]
+                                                str (title game)
+                                            ]
+                                        ]
+                                        td [ _class "user-plays__cell user-plays__cell--date" ] [ str play.Date ]
+                                        td [ _class "user-plays__cell" ] [ str (string play.Players) ]
+                                        td [ _class "user-plays__cell" ] [ str (string play.Minutes) ]
+                                        td [ _class "user-plays__cell" ] [ str (String.concat ", " play.Names) ]
                                     ]
                             ]
                         ]
@@ -189,7 +196,7 @@ type SpeedView =
             | [] -> []
             | titles ->
                 let names = String.concat ", " titles
-                [ p [ _class "incomplete" ] [ small [] [ str $"Fill in players and minutes to count: {names}" ] ] ]
+                [ p [ _class "results__incomplete" ] [ small [] [ str $"Fill in players and minutes to count: {names}" ] ] ]
 
         let table =
             if List.isEmpty finished then
@@ -255,8 +262,8 @@ type SpeedView =
                       _placeholder "Game name"
                       _autocomplete "off"
                       _maxlength "100" ]
-              ul [ _id "game-matches"; attr "aria-label" "Matching games"; attr "aria-live" "polite" ] []
-              details [ _id "user-plays-section" ] [
+              ul [ _id "game-matches"; _class "game-matches"; attr "aria-label" "Matching games"; attr "aria-live" "polite" ] []
+              details [ _id "user-plays-section"; _class "user-plays" ] [
                   summary [] [ str "Or pick from plays logged on BoardGameGeek" ]
                   form [ _id "user-plays-form" ] [
                       div [ attr "role" "group" ] [
@@ -268,48 +275,17 @@ type SpeedView =
                                   _autocomplete "off"
                                   attr "spellcheck" "false"
                                   _required ]
-                          button [ _type "submit" ] [ str "Get plays" ]
+                          button [ _type "submit"; _class "user-plays__submit" ] [ str "Get plays" ]
                       ]
                   ]
                   div [ _id "user-plays"; attr "aria-live" "polite" ] []
               ]
               // speed.js marks the results stale while the form has changes they don't show yet, like the finder's
-              style [] [
-                  rawText
-                      "#game-matches { padding: 0 }
-                       #game-matches li { list-style: none; margin-bottom: 0.25rem }
-                       #game-matches button { width: 100%; margin: 0; padding: 0.4rem 0.75rem; text-align: start }
-                       .play { display: grid; grid-template-columns: 1fr 7rem 7rem auto auto; gap: 0.25rem 0.5rem;
-                               align-items: end; margin-bottom: 0.75rem }
-                       .play > a { align-self: center }
-                       .play label { margin: 0; font-size: 0.875rem }
-                       .play input:not([type=hidden]), .play button {
-                           height: 2.5rem; margin: 0; padding: 0.25rem 0.6rem; font-size: 1rem }
-                       .play button { width: auto; font-size: 0.875rem }
-                       @media (max-width: 767px) {
-                           .play { grid-template-columns: 1fr 1fr auto auto }
-                           .play > a { grid-column: 1 / -1 }
-                       }
-                       .user-plays-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.5rem }
-                       .user-plays-tools input { flex: 1 1 14rem; width: auto; height: 2.5rem; margin: 0 }
-                       .user-plays-tools button { width: auto; height: 2.5rem; margin: 0; padding: 0.25rem 0.6rem; font-size: 0.875rem }
-                       .user-plays-list { max-height: 24rem; overflow: auto; margin-bottom: var(--pico-spacing) }
-                       .user-plays-list table { margin: 0; font-size: 0.875rem }
-                       .user-plays-list td, .user-plays-list th { padding: 0.35rem 0.5rem }
-                       .user-plays-list td:nth-child(2) { white-space: nowrap }
-                       .user-plays-list label { display: flex; align-items: center; margin: 0; font-size: inherit }
-                       .user-plays-list label input { flex: none; margin-top: 0 }
-                       #user-plays-form button { white-space: nowrap }
-                       #results { transition: opacity 0.15s, filter 0.15s }
-                       #results.stale { opacity: 0.45; filter: grayscale(1) }
-                       #results.stale .incomplete { visibility: hidden }
-                       @media (prefers-reduced-motion: reduce) { #results { transition: none } }"
-              ]
-              div [ _style "position: relative" ] [
-                  // Out of the flow, so the spinner doesn't move the results
-                  span [ _id "results-status"; _style "position: absolute; top: 0; right: 0" ] []
-                  div [ _id "results"; attr "aria-live" "polite" ] [ SpeedView.RenderResults(pathBase, plays) ]
+              div [ _class "results-frame" ] [
+                  // speed.js marks this aria-busy while loading, so Pico draws its spinner here
+                  span [ _id "results-status"; _class "results-frame__status" ] []
+                  div [ _id "results"; _class "results"; attr "aria-live" "polite" ] [ SpeedView.RenderResults(pathBase, plays) ]
               ]
               script [ _data "path-base" pathBase
                        _data "max-plays" (string SpeedView.MAX_PLAYS)
-                       _type "module"; _src $"{pathBase}/js/speed.js?v=2" ] [] ]
+                       _type "module"; _src $"{pathBase}/js/speed.js?v=3" ] [] ]

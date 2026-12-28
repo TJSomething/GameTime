@@ -122,30 +122,30 @@ type FinderView =
                         (100.0 * float n / float total).ToString("0.#", CultureInfo.InvariantCulture)
                     let summary = $"{b:N0} best, {rec':N0} recommended, {nr:N0} not recommended"
 
-                    div [ _style "display: flex; align-items: center; gap: 0.6rem" ] [
+                    div [ _class "votes" ] [
                         div [ attr "role" "img"
                               attr "aria-label" summary
                               _title summary
-                              _style "display: flex; flex: none; width: 8rem; height: 0.75rem; border-radius: 3px; overflow: hidden" ] [
+                              _class "votes__bar" ] [
                             for n, (_, color) in List.zip [ b; rec'; nr ] FinderView.VoteColors do
                                 span [ _style $"width: {share n}%%; background: {color}" ] []
                         ]
-                        small [ _style "white-space: nowrap" ] [ str $"{total:N0} votes" ]
+                        small [ _class "votes__total" ] [ str $"{total:N0} votes" ]
                     ]
                 | _ -> str "—"
 
             let expansionsNote = if query.IncludeExpansions then "" else ", leaving out expansions"
 
             div [] [
-                p [ _style "padding-inline-end: 1.5rem" ] [ str $"{List.length results} games{collectionText} for {playersText} in {query.MinTime}–{query.MaxTime} minutes \
+                p [ _class "results__summary" ] [ str $"{List.length results} games{collectionText} for {playersText} in {query.MinTime}–{query.MaxTime} minutes \
                             at a {query.Speed.Label.ToLowerInvariant()} pace, {query.Sort.Description} first{expansionsNote}." ]
                 yield! notLoadedNote
-                p [ _style "display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.875rem" ] [
+                p [ _class "votes-key" ] [
                     str $"Votes for {playersText}:"
                     for label, color in FinderView.VoteColors do
-                        span [ _style "display: inline-flex; align-items: center; gap: 0.35rem" ] [
+                        span [ _class "votes-key__answer" ] [
                             span [ attr "aria-hidden" "true"
-                                   _style $"width: 0.75rem; height: 0.75rem; border-radius: 2px; background: {color}" ] []
+                                   _class "votes-key__color"; _style $"background: {color}" ] []
                             str label
                         ]
                 ]
@@ -228,7 +228,7 @@ type FinderView =
                   a [ _href $"{pathBase}/speed" ] [ str "Estimate it from a few plays" ]
                   str "."
               ]
-              form [ _method "get"; _action $"{pathBase}/"; _id "finder" ] [
+              form [ _method "get"; _action $"{pathBase}/"; _id "finder"; _class "finder" ] [
                   div [ _class "grid" ] [
                       numberInput "players" "Players" query.Players [ _min "1"; _max "12" ]
                       label [] [
@@ -257,7 +257,7 @@ type FinderView =
                       input [ _type "checkbox"; _name "expansions"; _value "on"; if query.IncludeExpansions then _checked ]
                       str "Include expansions"
                   ]
-                  label [ _id "finder-collection-label"; _for "finder-collection" ] [ str "Only games owned by" ]
+                  label [ _id "finder-collection-label"; _class "finder__collection-label"; _for "finder-collection" ] [ str "Only games owned by" ]
                   // find.js searches when this is submitted rather than on each keystroke, so a half-typed name
                   // doesn't fetch someone else's collection. The button says so, and find.js fills it in while
                   // there's a name to apply.
@@ -277,33 +277,13 @@ type FinderView =
                       ]
                       button [ _type "submit"; _id "finder-collection-apply"; _class "outline" ] [ str "Apply" ]
                   ]
-                  small [ _id "finder-collection-help" ] [ str "Press Enter or Apply to filter by this collection." ]
+                  small [ _id "finder-collection-help"; _class "finder__help" ] [ str "Press Enter or Apply to filter by this collection." ]
                   noscript [] [ button [ _type "submit" ] [ str "Search" ] ]
               ]
-              // The finder collection label, search box, and help should be set apart from the expansion checkbox above
-              // it. Pico only styles helper text that follows an input, so the username's hint after its group gets the
-              // same here: tucked under the field and set apart from the results below. find.js marks the results
-              // stale while the form describes another search than the one they're for.
-              style [] [
-                  rawText
-                      "#finder-collection-label {
-                           margin-top: calc(var(--pico-spacing));
-                       }
-                       #finder-collection-help {
-                           display: block;
-                           margin-top: calc(var(--pico-spacing) * -0.75);
-                           color: var(--pico-muted-color)
-                       }
-                       #finder { margin-bottom: calc(var(--pico-spacing) * 2) }
-                       #results { transition: opacity 0.15s, filter 0.15s }
-                       #results.stale { opacity: 0.45; filter: grayscale(1) }
-                       @media (prefers-reduced-motion: reduce) { #results { transition: none } }"
+              // find.js marks the results stale while the form describes another search than the one they're for
+              div [ _class "results-frame" ] [
+                  // find.js marks this aria-busy while loading, so Pico draws its spinner here
+                  span [ _id "results-status"; _class "results-frame__status" ] []
+                  div [ _id "results"; _class "results"; attr "aria-live" "polite" ] [ FinderView.RenderResults(pathBase, query, collection, results) ]
               ]
-              div [ _style "position: relative" ] [
-                  // find.js marks this aria-busy while loading, so Pico draws its spinner here. It's positioned out of
-                  // the flow: on the results themselves, Pico's spinner pushes the table down a line, and its
-                  // white-space: nowrap (meant for buttons) stops titles wrapping, widening the Game column
-                  span [ _id "results-status"; _style "position: absolute; top: 0; right: 0" ] []
-                  div [ _id "results"; attr "aria-live" "polite" ] [ FinderView.RenderResults(pathBase, query, collection, results) ]
-              ]
-              script [ _data "path-base" pathBase; _type "module"; _src $"{pathBase}/js/find.js?v=2" ] [] ]
+              script [ _data "path-base" pathBase; _type "module"; _src $"{pathBase}/js/find.js?v=3" ] [] ]
