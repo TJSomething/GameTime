@@ -80,7 +80,10 @@ let ``the new games that a user played are all picked on the first try`` () =
         let bgg = FakeBgg(hot = [ 7201 ], played = [ 7299; 7201; 7202; 7298 ])
         let! picked = pickerFor(bgg).Pick(db, CancellationToken.None)
         Assert.Equal<(int * FetchKind) list>([ 7298, Full; 7299, Full ], List.sort picked)
-        Assert.True(bgg.Count "plays?username=" <= 2)
+        // The game's total is in the database, and ann's plays fit on the page that shows how many there are
+        Assert.Equal<string list>(
+            [ "hot?type=boardgame"; "plays?id=7201&page=1"; "plays?username=ann&page=1" ],
+            bgg.Requests |> List.map (fun r -> if r.StartsWith "plays?id=" then "plays?id=7201&page=1" else r))
     }
 
 [<Fact>]
@@ -91,7 +94,7 @@ let ``after a few tries without a new game, a stale one they turned up is picked
         let bgg = FakeBgg(hot = [ 7201 ], played = [ 7201; 7202 ])
         let! picked = pickerFor(bgg).Pick(db, CancellationToken.None)
         Assert.Equal<(int * FetchKind) list>([ 7202, Full ], picked)
-        Assert.InRange(bgg.Count "plays?", 6, 12)
+        Assert.Equal(6, bgg.Count "plays?")
         Assert.Equal(0, bgg.Count "search?")
     }
 

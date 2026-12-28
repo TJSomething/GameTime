@@ -31,6 +31,9 @@ type GameIdleProcessor
         download: string -> FetchPriority -> Task<XDocument>
     ) =
     
+    /// How many plays BGG puts on a page
+    let PLAYS_PAGE_SIZE = 100
+
     let extractGameIds (xmlDoc: XDocument) =
         xmlDoc
         |> Option.ofObj
@@ -45,31 +48,35 @@ type GameIdleProcessor
         |> Seq.map int
         |> Seq.toList
         
-    let getRandomPlaysPage urlPrefix =
-        (task {
-            let! firstPage = download $"%s{urlPrefix}" FetchPriority.Background
-            
-            let totalPlays = firstPage |> attrInt "/plays" "total"
-            let pageSize = firstPage.XPathSelectElements("//plays/play").Count()
-            
-            match totalPlays with
-            | Some t when pageSize > 0 ->
-                let maxPage = ((float t) / (float pageSize) |> ceil |> int)
-                return Some (Random.Shared.Next(maxPage))
-            | _ -> return None
-        })
-            .ContinueWith(
-                (fun (pageOpt: int option Task) ->
-                    task {
-                        match pageOpt.Result with
-                        | Some page ->
-                            let! randomPage = download $"%s{urlPrefix}&page=%d{page}" FetchPriority.Background
-                            return Some randomPage
-                        | None -> return None
-                    }),
-                TaskContinuationOptions.OnlyOnRanToCompletion)
-            .Unwrap()
-    
+    /// <summary>
+    /// downloads a random page of the plays at the URL, or None if there aren't any
+    /// </summary>
+    /// <param name="urlPrefix">the URL of the plays, without a page</param>
+    /// <param name="knownTotal">how many plays there are, if that's known, which saves downloading the first page to
+    /// find out</param>
+    let getRandomPlaysPage (urlPrefix: string) (knownTotal: int option) =
+        task {
+            // BGG counts pages from 1
+            let randomPage total = Random.Shared.Next(1, (total + PLAYS_PAGE_SIZE - 1) / PLAYS_PAGE_SIZE + 1)
+            let downloadPage (page: int) = download $"{urlPrefix}&page={page}" FetchPriority.Background
+
+            match knownTotal with
+            | Some total when total > 0 ->
+                let! page = downloadPage (randomPage total)
+                return Some page
+            | _ ->
+                let! firstPage = downloadPage 1
+
+                match firstPage |> attrInt "/plays" "total" with
+                | Some total when total > 0 ->
+                    match randomPage total with
+                    | 1 -> return Some firstPage
+                    | n ->
+                        let! page = downloadPage n
+                        return Some page
+                | _ -> return None
+        }
+
     let findCandidates (dbContext: DbContext) (ids: int list) =
         task {
             let! existingGames =
@@ -212,7 +219,16 @@ join Play
                 | None ->
                     task { return None }
                 | Some gameId ->
-                    getRandomPlaysPage $"https://boardgamegeek.com/xmlapi2/plays?id=%d{gameId}"
+                    task {
+                        // BGG's total from the game's last fetch, or 0 if one is unfinished
+                        let! total =
+                            conn.ExecuteScalarAsync<int>(
+                                "select TotalPlays from Game where Id = @id",
+                                {| id = gameId |})
+
+                        return!
+                            getRandomPlaysPage $"https://boardgamegeek.com/xmlapi2/plays?id=%d{gameId}" (Some total)
+                    }
                 
             let randomUsername =
                 match randomGamePlaysPage with
@@ -236,7 +252,7 @@ join Play
             let! randomUserPlaysPage =
                 match randomUsername with
                 | Some name ->
-                    getRandomPlaysPage $"https://boardgamegeek.com/xmlapi2/plays?username=%s{name}"
+                    getRandomPlaysPage $"https://boardgamegeek.com/xmlapi2/plays?username=%s{name}" None
                 | _ ->
                     task { return None }
             
@@ -287,7 +303,7 @@ join Play
                 | ids -> return ids
         }
 
-    /// How many random lists of games to look through for a new one, at up to 4 requests each, before settling for a
+    /// How many random lists of games to look through for a new one, at up to 3 requests each, before settling for a
     /// stale one
     static member MAX_TRIES = 3
 
