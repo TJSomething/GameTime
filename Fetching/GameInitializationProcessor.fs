@@ -333,7 +333,10 @@ type GameInitializationProcessor
                         if List.length started > 1 then
                             logger.LogInformation("Fetched info for {Count} games in one request", List.length started)
 
-                        for id, kind, priority in started do
+                        // By index because looping over the list itself gives warning FS3511 in Release builds
+                        for i in 0 .. started.Length - 1 do
+                            let id, kind, priority = started[i]
+
                             let item =
                                 match items.TryGetValue(id) with
                                 | true, item -> item
