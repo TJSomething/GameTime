@@ -6,8 +6,8 @@
         <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
         <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
         <DisableImplicitFSharpCoreReference>true</DisableImplicitFSharpCoreReference>
-        <!-- Keep the tests' files, such as their obj/*.json, out of the app's content -->
-        <DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>
+        <!-- Keep the tests' files, such as their obj/*.json, and earlier publishes to out/ out of the app's content -->
+        <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;out/**</DefaultItemExcludes>
     </PropertyGroup>
     
     <PropertyGroup Condition="'$(Configuration)' == 'Release'">
@@ -124,5 +124,9 @@
     <ItemGroup>
       <Folder Include="wwwroot\css\" />
       <Content Include="LICENSE" />
+      <!-- Only for checking types while developing -->
+      <Content Remove="package.json;tsconfig.json" />
+      <!-- It has tokens in it. Local runs still use it. -->
+      <Content Update="settings.json" CopyToPublishDirectory="Never" />
     </ItemGroup>
 </Project>

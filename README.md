@@ -95,6 +95,19 @@ the order that `GameTime.fsproj` lists them, so each folder can only use the one
 
 `Program.fs` puts them together. Each folder's namespace is `GameTime.` and its name.
 
+## Checking the JavaScript
+
+The scripts in `wwwroot/js` are served as they are, with no build step. Their types are in JSDoc comments, which
+TypeScript can check. That needs Node and [pnpm](https://pnpm.io), and only for development:
+
+```sh
+pnpm install
+pnpm typecheck
+```
+
+Without pnpm installed, `corepack pnpm` in place of `pnpm` uses the version that `package.json` asks for, on versions
+of Node that come with Corepack.
+
 ## Configuration
 
 Application-specific settings are set with settings.json or with the `GAMETIME_` environment variable prefix:
