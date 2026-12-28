@@ -73,13 +73,13 @@ let private openDatabase () =
     db
 
 [<Fact>]
-let ``a new game that users played is picked on the first try`` () =
+let ``the new games that a user played are all picked on the first try`` () =
     task {
         use db = openDatabase ()
         addGame db 7202 40
-        let bgg = FakeBgg(hot = [ 7201 ], played = [ 7201; 7202; 7299 ])
+        let bgg = FakeBgg(hot = [ 7201 ], played = [ 7299; 7201; 7202; 7298 ])
         let! picked = pickerFor(bgg).Pick(db, CancellationToken.None)
-        Assert.Equal(Some(7299, Full), picked)
+        Assert.Equal<(int * FetchKind) list>([ 7298, Full; 7299, Full ], List.sort picked)
         Assert.True(bgg.Count "plays?username=" <= 2)
     }
 
@@ -90,7 +90,7 @@ let ``after a few tries without a new game, a stale one they turned up is picked
         addGame db 7202 40
         let bgg = FakeBgg(hot = [ 7201 ], played = [ 7201; 7202 ])
         let! picked = pickerFor(bgg).Pick(db, CancellationToken.None)
-        Assert.Equal(Some(7202, Full), picked)
+        Assert.Equal<(int * FetchKind) list>([ 7202, Full ], picked)
         Assert.InRange(bgg.Count "plays?", 6, 12)
         Assert.Equal(0, bgg.Count "search?")
     }
@@ -100,13 +100,13 @@ let ``new hot games go before stale ones, and both before random games`` () =
     task {
         use db = openDatabase ()
         addGame db 7202 40
-        let withNew = FakeBgg(hot = [ 7201; 7202; 7298 ], played = [ 7299 ])
+        let withNew = FakeBgg(hot = [ 7201; 7299; 7202; 7298 ], played = [ 7297 ])
         let! picked = pickerFor(withNew).Pick(db, CancellationToken.None)
-        Assert.Equal(Some(7298, Full), picked)
+        Assert.Equal<(int * FetchKind) list>([ 7299, Full; 7298, Full ], picked)
 
         let withStale = FakeBgg(hot = [ 7201; 7202 ], played = [ 7299 ])
         let! picked = pickerFor(withStale).Pick(db, CancellationToken.None)
-        Assert.Equal(Some(7202, Full), picked)
+        Assert.Equal<(int * FetchKind) list>([ 7202, Full ], picked)
         Assert.Equal(0, withStale.Count "plays?")
     }
 
@@ -121,12 +121,21 @@ let ``unfinished and outdated games go first, without asking BGG`` () =
         addGame db 7203 1
         set $"update Game set UpdateVersion = {Game.INFO_ONLY_UPGRADE_FROM} where Id = 7203"
         let! picked = picker.Pick(db, CancellationToken.None)
-        Assert.Equal(Some(7203, InfoOnly), picked)
+        Assert.Equal<(int * FetchKind) list>([ 7203, InfoOnly ], picked)
 
         addGame db 7204 1
         set "update Game set UpdateFinishedAt = null where Id = 7204"
         let! picked = picker.Pick(db, CancellationToken.None)
-        Assert.Equal(Some(7204, Full), picked)
+        Assert.Equal<(int * FetchKind) list>([ 7204, Full ], picked)
 
         Assert.Empty bgg.Requests
+    }
+
+[<Fact>]
+let ``no more games are picked at once than share a request for their info`` () =
+    task {
+        use db = openDatabase ()
+        let bgg = FakeBgg(hot = [ 7201 ], played = [ 7300..7399 ])
+        let! picked = pickerFor(bgg).Pick(db, CancellationToken.None)
+        Assert.Equal(20, picked |> List.distinct |> List.length)
     }

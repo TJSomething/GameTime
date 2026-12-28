@@ -90,26 +90,30 @@ type GameIdleProcessor
                   Stale = distinctIds |> List.filter (fun id -> isStale.ContainsKey id && isStale[id]) }
         }
 
-    /// Looks through up to MAX_TRIES random lists of games for a new one. If there's none, it's one of the stale games
-    /// they had, rather than searching again for those.
+    /// Looks through up to MAX_TRIES random lists of games for one with new games, and returns those. If none has any,
+    /// it's one of the stale games they had, rather than searching again for those.
     let pickFromRandomLists
         (dbContext: DbContext)
         (stoppingToken: CancellationToken)
         (getRandomList: DbContext -> Task<int list>)
         =
         task {
-            let mutable newGame = None
+            let mutable newGames = []
             let mutable stale = []
             let mutable tries = 0
 
-            while newGame.IsNone && tries < GameIdleProcessor.MAX_TRIES && not stoppingToken.IsCancellationRequested do
+            while newGames.IsEmpty && tries < GameIdleProcessor.MAX_TRIES && not stoppingToken.IsCancellationRequested do
                 let! ids = getRandomList dbContext
                 let! candidates = findCandidates dbContext ids
-                newGame <- candidates.New |> Seq.randomShuffle |> Seq.tryHead
+                newGames <- candidates.New |> List.randomShuffle
                 stale <- candidates.Stale @ stale
                 tries <- tries + 1
 
-            return newGame |> Option.orElseWith (fun () -> stale |> Seq.randomShuffle |> Seq.tryHead)
+            return
+                if newGames.IsEmpty then
+                    stale |> List.randomShuffle |> List.truncate 1
+                else
+                    newGames
         }
 
     let getListFromSearch (dbContext: DbContext) =
@@ -256,20 +260,24 @@ join Play
             return! findCandidates dbContext (extractGameIds hotnessXml)
         }
 
-    /// Runs these in order until one finds a game
-    let rec firstFound (pickers: (unit -> Task<int option>) list) =
+    /// Runs these in order until one finds games
+    let rec firstFound (pickers: (unit -> Task<int list>) list) =
         task {
             match pickers with
-            | [] -> return None
+            | [] -> return []
             | pick :: rest ->
                 match! pick () with
-                | Some id -> return Some id
-                | None -> return! firstFound rest
+                | [] -> return! firstFound rest
+                | ids -> return ids
         }
 
     /// How many random lists of games to look through for a new one, at up to 4 requests each, before settling for a
     /// stale one
     static member MAX_TRIES = 3
+
+    /// The most games to pick at once: as many as share a request for their info. A search can turn up hundreds of new
+    /// games, and visitors' games would wait behind them.
+    static member MAX_PICKED = GameInitializationProcessor.THING_BATCH_SIZE
 
     /// <summary>
     /// picks what to fetch when there's nothing else to do: the first of these that there is
@@ -280,14 +288,15 @@ join Play
     /// fetch died before reaching plays, say in a restart)</item>
     /// <item>A finished game that used an old version of the fetcher, refetching only its info if that's all it
     /// lacks</item>
-    /// <item>A game on BGG's list of the hottest games: a new one, or else a stale one</item>
-    /// <item>A game from random users' play histories: a new one, or else a stale one</item>
-    /// <item>A game from searching for random strings: a new one, or else a stale one</item>
+    /// <item>BGG's list of the hottest games: the new ones, or else a stale one</item>
+    /// <item>Games from random users' play histories: the new ones, or else a stale one</item>
+    /// <item>Games from searching for random strings: the new ones, or else a stale one</item>
     /// <item>The least recently updated game</item>
     /// </list>
+    /// New games are picked up to MAX_PICKED at a time, since most take only a couple of requests to fetch.
     /// The first two skip games that have failed Game.MAX_FETCH_ATTEMPTS fetches in a row.
     /// </remarks>
-    member this.Pick(dbContext: DbContext, stoppingToken: CancellationToken) : Task<(int * FetchKind) option> =
+    member this.Pick(dbContext: DbContext, stoppingToken: CancellationToken) : Task<(int * FetchKind) list> =
         task {
             // Nothing is fetched while a job is active, so nothing unfinished is still in progress. The hour keeps a
             // game whose fetch keeps failing from being retried every second.
@@ -320,22 +329,22 @@ join Play
                 |> dbContext.GetConnection().SelectAsync<Game>
 
             match Seq.tryHead unfinishedGames, Seq.tryHead oldGames with
-            | Some g, _ -> return Some(g.Id, Full)
+            | Some g, _ -> return [ g.Id, Full ]
             | None, Some g ->
                 let kind = if g.UpdateVersion = Some Game.INFO_ONLY_UPGRADE_FROM then InfoOnly else Full
-                return Some(g.Id, kind)
+                return [ g.Id, kind ]
             | None, None ->
                 let! found =
                     firstFound [
                         fun () ->
                             task {
                                 let! hot = getHotGames dbContext
-                                return List.tryHead hot.New
+                                return hot.New
                             }
                         fun () ->
                             task {
                                 let! hot = getHotGames dbContext
-                                return List.tryHead hot.Stale
+                                return List.truncate 1 hot.Stale
                             }
                         fun () -> pickFromRandomLists dbContext stoppingToken getListFromUserPlayHistory
                         fun () -> pickFromRandomLists dbContext stoppingToken getListFromSearch
@@ -350,14 +359,14 @@ join Play
                                     }
                                     |> dbContext.GetConnection().SelectAsync<Game>
 
-                                return oldestGame |> Seq.tryHead |> Option.map _.Id
+                                return oldestGame |> Seq.map _.Id |> Seq.toList
                             }
                     ]
 
-                return found |> Option.map (fun id -> id, Full)
+                return found |> List.truncate GameIdleProcessor.MAX_PICKED |> List.map (fun id -> id, Full)
         }
 
-    /// Whenever no game is being fetched, queues the one Pick finds
+    /// Whenever no game is being fetched, queues what Pick finds
     member this.Start(stoppingToken: CancellationToken) =
         task {
             while (not stoppingToken.IsCancellationRequested) do
@@ -366,9 +375,9 @@ join Play
                     use scope = serviceProvider.CreateAsyncScope()
                     use dbContext = scope.ServiceProvider.GetRequiredService<DbContext>()
 
-                    match! this.Pick(dbContext, stoppingToken) with
-                    | Some(id, kind) -> enqueue id kind
-                    | None -> ()
+                    let! picked = this.Pick(dbContext, stoppingToken)
+
+                    picked |> List.iter (fun (id, kind) -> enqueue id kind)
 
                 try
                     do! Task.Delay(1000, stoppingToken)
