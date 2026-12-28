@@ -139,3 +139,19 @@ let ``no more games are picked at once than share a request for their info`` () 
         let! picked = pickerFor(bgg).Pick(db, CancellationToken.None)
         Assert.Equal(20, picked |> List.distinct |> List.length)
     }
+
+[<Fact>]
+let ``the hot list is downloaded once for several picks, and games fetched since aren't picked again`` () =
+    task {
+        use db = openDatabase ()
+        addGame db 7202 40
+        let bgg = FakeBgg(hot = [ 7296; 7202 ], played = [ 7297 ])
+        let picker = pickerFor bgg
+
+        for expected in [ 7296; 7202; 7297 ] do
+            let! picked = picker.Pick(db, CancellationToken.None)
+            Assert.Equal<(int * FetchKind) list>([ expected, Full ], picked)
+            addGame db expected 0
+
+        Assert.Equal(1, bgg.Count "hot?")
+    }

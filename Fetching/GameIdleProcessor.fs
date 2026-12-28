@@ -252,12 +252,28 @@ join Play
                 |> Seq.toList
         }
     
+    /// The IDs on BGG's list of the hottest games, and when they were downloaded
+    let mutable hotList: (int list * DateTime) option = None
+
+    /// The hottest games, from a list up to HOT_LIST_MAX_AGE old
     let getHotGames (dbContext: DbContext) =
         task {
-            let! hotnessXml =
-                download "https://boardgamegeek.com/xmlapi2/hot?type=boardgame" FetchPriority.Background
+            let! ids =
+                match hotList with
+                | Some(ids, downloadedAt) when DateTime.UtcNow - downloadedAt < GameIdleProcessor.HOT_LIST_MAX_AGE ->
+                    Task.FromResult ids
+                | _ ->
+                    task {
+                        let! xml =
+                            download "https://boardgamegeek.com/xmlapi2/hot?type=boardgame" FetchPriority.Background
 
-            return! findCandidates dbContext (extractGameIds hotnessXml)
+                        let ids = extractGameIds xml
+                        hotList <- Some(ids, DateTime.UtcNow)
+                        return ids
+                    }
+
+            // Not kept with the list, since games on it get fetched
+            return! findCandidates dbContext ids
         }
 
     /// Runs these in order until one finds games
@@ -274,6 +290,9 @@ join Play
     /// How many random lists of games to look through for a new one, at up to 4 requests each, before settling for a
     /// stale one
     static member MAX_TRIES = 3
+
+    /// The hot list changes slowly, and it's looked at for every pick
+    static member HOT_LIST_MAX_AGE = TimeSpan.FromHours 1.0
 
     /// The most games to pick at once: as many as share a request for their info. A search can turn up hundreds of new
     /// games, and visitors' games would wait behind them.
@@ -339,12 +358,7 @@ join Play
                         fun () ->
                             task {
                                 let! hot = getHotGames dbContext
-                                return hot.New
-                            }
-                        fun () ->
-                            task {
-                                let! hot = getHotGames dbContext
-                                return List.truncate 1 hot.Stale
+                                return if hot.New.IsEmpty then List.truncate 1 hot.Stale else hot.New
                             }
                         fun () -> pickFromRandomLists dbContext stoppingToken getListFromUserPlayHistory
                         fun () -> pickFromRandomLists dbContext stoppingToken getListFromSearch
