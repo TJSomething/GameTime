@@ -99,6 +99,18 @@ type PlayFetchProcessor(
             return! download url priority
         }
     
+    /// Whether every play the game had was stored at some point, so that meeting stored plays means the rest are too.
+    /// UpdateVersion is only set when a fetch finishes, and starting another one leaves it.
+    let hasFinishedBefore (db: DbContext) (id: int) =
+        task {
+            let! version =
+                db.GetConnection().ExecuteScalarAsync<Nullable<int>>(
+                    "select UpdateVersion from Game where Id = @id",
+                    {| id = id |})
+
+            return version.HasValue
+        }
+
     let writePlayPage (db: DbContext) (id: int) (xmlDoc: XDocument) (prevStatus: PlayStatus) =
         task {
             let pagePlayCount = getPagePlayCount xmlDoc
@@ -285,6 +297,8 @@ type PlayFetchProcessor(
                     let mutable status = FetchNextPage(0, 0L)
                     
                     try
+                        let! canStopEarly = hasFinishedBefore dbContext id
+
                         while (not stoppingToken.IsCancellationRequested && status <> FetchDone) do
                             let! playXml = fetchPlayPage id priority page
 
@@ -299,7 +313,7 @@ type PlayFetchProcessor(
                             match status with
                             | FetchDone ->
                                 do! finalize ()
-                            | FetchNextPage(_, duplicates) when duplicates > 1000 ->
+                            | FetchNextPage(_, duplicates) when canStopEarly && duplicates > 1000 ->
                                 status <- FetchDone
                                 do! finalize ()
                             | _ -> ()

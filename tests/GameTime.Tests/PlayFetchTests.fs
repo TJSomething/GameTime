@@ -88,3 +88,21 @@ let ``each page of plays is requested once, with no empty page at the end`` (gam
         Assert.Equal<int list>([ 1..pages ], result.Pages)
         Assert.Equal((total, total), (result.Fetched, result.Stored))
     }
+
+[<Fact>]
+let ``a game fetched before is read until over 1000 plays are already stored`` () =
+    task {
+        // The 50 newest plays aren't stored, so page 11 is where the count passes 1000
+        let! result = fetchPlays 7105 3000 (Some 4) [ 1..2950 ]
+        Assert.Equal<int list>([ 1..11 ], result.Pages)
+        Assert.Equal(3000, result.Stored)
+    }
+
+[<Fact>]
+let ``a game whose first fetch was interrupted is read to the end`` () =
+    task {
+        // The newest 1500 were stored before the interruption
+        let! result = fetchPlays 7106 3000 None [ 1501..3000 ]
+        Assert.Equal<int list>([ 1..30 ], result.Pages)
+        Assert.Equal(3000, result.Stored)
+    }
