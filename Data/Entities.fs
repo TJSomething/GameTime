@@ -34,10 +34,10 @@ type Game =
       /// Fetches started since the last one that finished; the idle job stops retrying at MAX_FETCH_ATTEMPTS
       FetchAttempts: int }
     with
-    static member CURRENT_VERSION = 4
+    static member CURRENT_VERSION = 5
     /// The idle job gives up on a game after this many failed fetches in a row. Opening its page still fetches it.
     static member MAX_FETCH_ATTEMPTS = 5
-    /// Games on this version only need their BGG info and votes refetched to reach CURRENT_VERSION, not their plays
+    /// Games on this version or later only need their BGG info and votes refetched to reach CURRENT_VERSION, not their plays
     static member INFO_ONLY_UPGRADE_FROM = 3
     /// BGG's "Unpublished Prototype", a catch-all entry for logging plays of unreleased designs. It isn't a game, but
     /// it has enough plays to fill lists, so the finder and the dashboard leave it out.

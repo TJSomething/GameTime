@@ -183,6 +183,14 @@ type FinderView =
                                             | Some y when y <> 0 -> str $"{r.Title} ({y})"
                                             | _ -> str r.Title
                                         ]
+                                        match r.ExpansionId, r.ExpansionTitle with
+                                        | Some id, Some title ->
+                                            br []
+                                            small [] [
+                                                str $"{playersText} with "
+                                                a [ _href $"{pathBase}/game/{id}" ] [ str title ]
+                                            ]
+                                        | _ -> ()
                                     ]
                                     td [] [ str $"{r.PlayTime} min" ]
                                     td [] [ votes r ]

@@ -32,7 +32,7 @@ type FinderCacheService(serviceProvider: IServiceProvider, logger: ILogger<Finde
     /// go back to searching. Bump the version if GameFinderSearch.Default changes too.
     static member Cache: DbCache.CacheEntry<unit, GameFinderReport> =
         { Key = fun () -> "finder-default-search"
-          Version = 1
+          Version = 2
           Ttl = Some(TimeSpan.FromHours 1.0) }
 
     static member RunDefaultSearch(dbContext: DbContext) =

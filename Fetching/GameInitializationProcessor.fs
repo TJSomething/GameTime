@@ -19,9 +19,9 @@ open Dapper
 open Dapper.FSharp.SQLite
 
 type FetchKind =
-    /// Refetch the game's BGG info, votes and every play, then recalculate its stats
+    /// Refetch the game's BGG info, votes, expansion links and every play, then recalculate its stats
     | Full
-    /// Refetch only the game's BGG info and votes, leaving plays and stats alone
+    /// Refetch only the game's BGG info, votes and expansion links, leaving plays and stats alone
     | InfoOnly
 
 type GameInitializationProcessor
@@ -229,7 +229,8 @@ type GameInitializationProcessor
                 ()
         }
 
-    /// Writes the game's fetched BGG info and votes in one transaction, so a failure leaves neither half done
+    /// Writes the game's fetched BGG info, votes and expansion links in one transaction, so a failure leaves none half
+    /// done
     let writeGameInfoAndVotes (db: DbContext) (id: int) (item: XElement) (stampVersion: bool) =
         task {
             let votes = getPlayerCountVotes id item |> Seq.toList
@@ -237,6 +238,7 @@ type GameInitializationProcessor
             use txn = conn.BeginTransaction()
             do! writeGameInfo db txn id item
             do! replacePlayerCountVotes db txn id votes
+            do! ExpansionLinks.replaceBaseGames db txn id (ExpansionLinks.getBaseGameIds item)
             if stampVersion then
                 let! _ =
                     update {

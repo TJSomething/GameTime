@@ -35,3 +35,27 @@ let ``migration 20 deletes only the removed dashboard report's cached lists`` ()
             [ "dashboard-report:popular-now:players:1"; "dashboard-report:recent-games"; "game-stats-13" ],
             List.ofSeq ids)
     }
+
+[<Fact>]
+let ``migration 21 leaves only expansions to refetch`` () =
+    task {
+        use conn = new SqliteConnection("Data Source=:memory:")
+        conn.Open()
+
+        let! _ =
+            conn.ExecuteAsync
+                """
+                    create table Migration (Id integer primary key);
+                    create table Game (Id integer primary key, ItemType text null, UpdateVersion int null);
+                    insert into Game values
+                        (1, 'boardgame', 4), (2, 'boardgameexpansion', 4), (3, null, 4), (4, 'boardgame', 2),
+                        (5, 'boardgame', null);
+                """
+
+        // The second run has to do nothing
+        do! Migrate21.Run conn
+        do! Migrate21.Run conn
+
+        let! versions = conn.QueryAsync<string> "select Id || ':' || coalesce(UpdateVersion, '-') from Game order by Id"
+        Assert.Equal<string list>([ "1:5"; "2:4"; "3:5"; "4:2"; "5:-" ], List.ofSeq versions)
+    }

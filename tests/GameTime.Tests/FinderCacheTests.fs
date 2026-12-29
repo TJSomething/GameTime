@@ -30,7 +30,9 @@ let marker =
       ReturnEligibleUsers = Some 10
       ReturnedUsers = Some 5
       AverageWeight = Some 2.5
-      BayesAverageRating = None }
+      BayesAverageRating = None
+      ExpansionId = Some 9998
+      ExpansionTitle = Some "Its Expansion" }
 
 [<Fact>]
 let ``the finder's default search is cached and refreshed, and other searches aren't served from it`` () =
@@ -63,6 +65,11 @@ let ``the finder's default search is cached and refreshed, and other searches ar
               "?expansions=off", false ] do
             let! actual = showsMarker query
             Assert.True((actual = expected), $"'{query}' from the cache: {actual}")
+
+        let! page = controller.Page(DefaultHttpContext())
+        Assert.Contains(
+            "4 players with <a href=\"/game/9998\">Its Expansion</a>",
+            (page :?> ContentHttpResult).ResponseContent)
 
         let services = ServiceCollection()
         services.AddScoped<DbContext>() |> ignore

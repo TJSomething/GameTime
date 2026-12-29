@@ -126,6 +126,17 @@ let ``unfinished and outdated games go first, without asking BGG`` () =
         let! picked = picker.Pick(db, CancellationToken.None)
         Assert.Equal<(int * FetchKind) list>([ 7203, InfoOnly ], picked)
 
+        // Games that only lack info share a request for it
+        addGame db 7205 1
+        set "update Game set UpdateVersion = 4 where Id = 7205"
+        let! picked = picker.Pick(db, CancellationToken.None)
+        Assert.Equal<(int * FetchKind) list>([ 7203, InfoOnly; 7205, InfoOnly ], picked)
+
+        // Older ones need their plays too, so they're fetched one at a time
+        set "update Game set UpdateVersion = 2 where Id = 7203"
+        let! picked = picker.Pick(db, CancellationToken.None)
+        Assert.Equal<(int * FetchKind) list>([ 7203, Full ], picked)
+
         addGame db 7204 1
         set "update Game set UpdateFinishedAt = null where Id = 7204"
         let! picked = picker.Pick(db, CancellationToken.None)

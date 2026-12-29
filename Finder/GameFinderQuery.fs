@@ -31,7 +31,11 @@ type GameFinderResult =
       /// Of those, users who played at this count again at least 6 months after their first play
       ReturnedUsers: int option
       AverageWeight: double option
-      BayesAverageRating: double option }
+      BayesAverageRating: double option
+      /// The expansion that makes the requested player count possible, when the game's own box doesn't cover it. Votes
+      /// are the expansion's if the game has none at this count.
+      ExpansionId: int option
+      ExpansionTitle: string option }
 
 type GameFinderSort =
     /// Most monthly players at this player count over the last year of fetched plays
@@ -84,8 +88,9 @@ type GameFinderQuery(dbContext: DbContext) =
         | PopularAllTime -> "pas.UniquePlayers DESC"
         | Rating -> "COALESCE(g.BayesAverageRating, 0) = 0, g.BayesAverageRating DESC, RecentPlayers DESC"
         | Fit ->
-            "v.GameId IS NULL, \
-             (v.Best + 0.5 * v.Recommended) / (v.Best + v.Recommended + v.NotRecommended + 10.0) DESC, \
+            "COALESCE(v.GameId, ev.GameId) IS NULL, \
+             (COALESCE(v.Best, ev.Best) + 0.5 * COALESCE(v.Recommended, ev.Recommended)) \
+             / (COALESCE(v.Best + v.Recommended + v.NotRecommended, ev.Best + ev.Recommended + ev.NotRecommended) + 10.0) DESC, \
              RecentPlayers DESC"
         // 0.2 is the share across all games and counts (0.17 to 0.24 by count). The prior of 100 users keeps games
         // with a handful of users off the top; games with none eligible yet, like new releases, sit at the average.
@@ -99,6 +104,12 @@ type GameFinderQuery(dbContext: DbContext) =
     // language=sql
     static let fetchedMonth =
         "(CAST(strftime('%Y', g.UpdateFinishedAt) AS INTEGER) * 12 + CAST(strftime('%m', g.UpdateFinishedAt) AS INTEGER) - 1)"
+
+    /// Whether a Game row's own box covers the player count; BGG gives 0 for unknown
+    // language=sql
+    static let boxCovers (game: string) =
+        $"((COALESCE({game}.BoxMinPlayers, 0) = 0 OR {game}.BoxMinPlayers <= @PlayerCount) \
+           AND (COALESCE({game}.BoxMaxPlayers, 0) = 0 OR {game}.BoxMaxPlayers >= @PlayerCount))"
 
     /// Months in the recent popularity window
     static member RECENT_MONTHS = 12
@@ -169,13 +180,15 @@ SELECT
        AND m.PlayerCount = @PlayerCount
        AND m.Month >= {fetchedMonth} - @LatestMonths
        AND m.Month < {fetchedMonth}) AS LatestPlayers,
-    v.Best,
-    v.Recommended,
-    v.NotRecommended,
+    COALESCE(v.Best, ev.Best) AS Best,
+    COALESCE(v.Recommended, ev.Recommended) AS Recommended,
+    COALESCE(v.NotRecommended, ev.NotRecommended) AS NotRecommended,
     r.EligibleUsers AS ReturnEligibleUsers,
     r.ReturnedUsers,
     g.AverageWeight,
-    g.BayesAverageRating
+    g.BayesAverageRating,
+    x.Id AS ExpansionId,
+    x.Title AS ExpansionTitle
 FROM candidates ptp
 -- CROSS JOIN pins SQLite's join order: filter on the covering play stats index (Migrate14) before
 -- paying for Game row lookups, since most time-range matches lack enough plays
@@ -189,6 +202,22 @@ LEFT JOIN votes v ON v.GameId = g.Id
 -- table in order. As a materialized CTE like votes, SQLite got no automatic index for it and scanned it in full for
 -- every candidate (0.2s became 13s).
 LEFT JOIN PlayerReturnStats r ON r.PlayerCount = @PlayerCount AND r.GameId = g.Id
+-- Plays with an expansion are mostly logged on the base game, so a base game also counts at the player counts its
+-- expansions add. This is the most owned expansion that covers the count, since BGG gives some promo cards a wide player
+-- range too. It's only looked up when the box doesn't cover the count, and must have a stated maximum. In a collection,
+-- it has to be owned as well.
+LEFT JOIN Game x ON x.Id = CASE WHEN g.ItemType = 'boardgame' AND NOT {boxCovers "g"} THEN (
+    SELECT e.Id
+    FROM GameExpansion l
+    CROSS JOIN Game e ON e.Id = l.ExpansionId
+    WHERE l.GameId = g.Id
+      AND e.Title IS NOT NULL
+      AND e.BoxMaxPlayers > 0
+      AND {boxCovers "e"}
+      AND (@CollectionIds IS NULL OR e.Id IN (SELECT value FROM json_each(@CollectionIds)))
+    ORDER BY COALESCE(e.Owned, 0) DESC, e.Id
+    LIMIT 1) END
+LEFT JOIN votes ev ON ev.GameId = x.Id
 WHERE g.Title IS NOT NULL
   AND g.UpdateFinishedAt IS NOT NULL
   -- Board games and expansions only: BGG returned no such item for video games and deleted entries
@@ -197,10 +226,9 @@ WHERE g.Title IS NOT NULL
   -- BGG's "Unpublished Prototype" isn't a game
   AND g.Id <> {Game.UNPUBLISHED_PROTOTYPE_ID}
   AND pas.PlayCount >= @MinPlays
-  -- Logged plays outside the box range are usually variants or mistakes, and the vote poll doesn't cover them
-  AND (g.BoxMinPlayers IS NULL OR g.BoxMinPlayers = 0 OR g.BoxMinPlayers <= @PlayerCount)
-  AND (g.BoxMaxPlayers IS NULL OR g.BoxMaxPlayers = 0 OR g.BoxMaxPlayers >= @PlayerCount)
-  -- Drop games the community says not to play at this count
+  -- Logged plays that neither the box nor an expansion covers are usually variants or mistakes
+  AND ({boxCovers "g"} OR x.Id IS NOT NULL)
+  -- Drop games the community says not to play at this count. An expansion's own votes don't count against its base game.
   AND (v.GameId IS NULL OR v.Best + v.Recommended >= v.NotRecommended)
 ORDER BY {orderBy search.Sort}
 LIMIT @MaxResults

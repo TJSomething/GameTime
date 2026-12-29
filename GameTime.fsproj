@@ -52,6 +52,7 @@
         <Compile Include="Data\Migrations\Migrate18.fs" />
         <Compile Include="Data\Migrations\Migrate19.fs" />
         <Compile Include="Data\Migrations\Migrate20.fs" />
+        <Compile Include="Data\Migrations\Migrate21.fs" />
         <Compile Include="Data\MigrationRunner.fs" />
         <Compile Include="Data\DbContext.fs" />
         <Compile Include="Data\DbCache.fs" />
@@ -62,6 +63,7 @@
         <Compile Include="Fetching\PlayStats.fs" />
         <Compile Include="Fetching\ActiveJobTracker.fs" />
         <Compile Include="Fetching\PlayFetchProcessor.fs" />
+        <Compile Include="Fetching\ExpansionLinks.fs" />
         <Compile Include="Fetching\GameInitializationProcessor.fs" />
         <Compile Include="Fetching\GameIdleProcessor.fs" />
         <Compile Include="Fetching\MissingGames.fs" />

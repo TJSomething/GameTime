@@ -321,8 +321,8 @@ join Play
     /// <list type="number">
     /// <item>A game that was unfinished but fetched at least some plays, or that hasn't been touched in an hour (its
     /// fetch died before reaching plays, say in a restart)</item>
-    /// <item>A finished game that used an old version of the fetcher, refetching only its info if that's all it
-    /// lacks</item>
+    /// <item>A finished game that used an old version of the fetcher, or several that only lack
+    /// info, which share a request for it</item>
     /// <item>BGG's list of the hottest games: the new ones, or else a stale one</item>
     /// <item>Games from random users' play histories: the new ones, or else a stale one</item>
     /// <item>Games from searching for random strings: the new ones, or else a stale one</item>
@@ -359,15 +359,18 @@ join Play
                         // version, so put it behind the others rather than retrying it at once
                         orderBy g.FetchAttempts
                         thenBy g.Id
-                        take 0 1
+                        take 0 GameIdleProcessor.MAX_PICKED
                 }
                 |> dbContext.GetConnection().SelectAsync<Game>
 
+            let needsOnlyInfo (g: Game) =
+                g.UpdateVersion |> Option.exists (fun v -> v >= Game.INFO_ONLY_UPGRADE_FROM)
+
             match Seq.tryHead unfinishedGames, Seq.tryHead oldGames with
             | Some g, _ -> return [ g.Id, Full ]
-            | None, Some g ->
-                let kind = if g.UpdateVersion = Some Game.INFO_ONLY_UPGRADE_FROM then InfoOnly else Full
-                return [ g.Id, kind ]
+            | None, Some g when needsOnlyInfo g ->
+                return oldGames |> Seq.filter needsOnlyInfo |> Seq.map (fun g -> g.Id, InfoOnly) |> Seq.toList
+            | None, Some g -> return [ g.Id, Full ]
             | None, None ->
                 let! found =
                     firstFound [
