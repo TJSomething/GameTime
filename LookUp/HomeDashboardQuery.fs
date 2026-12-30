@@ -65,88 +65,12 @@ type HomeDashboardQuery(dbContext: DbContext) =
         task {
             let conn = dbContext.GetConnection()
            
-            // language=sql
-            let! randomGames =
-                """
-with row_count as (
-    -- max(rowid) doesn't require a table scan like count(*)
-    select max(rowid) as max_rowid from Play
-),
-random_play_loop(gameids, nextrowid, count) as (
-    select
-        -- We store the collected ids in gameids.
-        -- This is required to prevent duplicate gameids.
-        json('[]'),
-        -- random() returns a random int64. At that size, radix bias should be minimal.
-        -- rowid is 1-indexed.
-        abs(random() % (select max_rowid from row_count)) + 1 as nextrowid,
-        0
-    union all
-    select
-        case
-            when (
-                select count(*)
-                from Play
-                -- Make sure that the rowid selected in the last iteration
-                -- actually refers to an undeleted row.
-                --
-                -- A random rowid with retries is the best because:
-                -- * using offset requires a table scan
-                -- * the Id column is sparse because we haven't loaded all
-                --   plays from BGG, which would require a lot of retries
-                -- * rowid is periodically compacted during vacuum, decreasing
-                --   the required retries
-                -- * exact rowid search is always log(N)
-                where Play.rowid = nextrowid
-                    -- ensure that the given row doesn't have a game that we've
-                    -- already seen
-                    and Play.GameId not in (
-                        select value from json_each(gameids)
-                    )
-                    -- Board games and expansions only, like the finder. Checked here rather than after the loop
-                    -- so that skipped games don't leave the list short.
-                    and (select ItemType from Game where Game.Id = Play.GameId) is not null
-                    and Play.GameId <> @PrototypeId
-            ) = 0 then
-                gameids
-            else
-                json_insert(
-                    gameids,
-                    '$[#]',
-                    -- We don't need to check for the already seen criterion
-                    -- twice.
-                    (select GameId from Play where Play.rowid = nextrowid)
-                )
-            end,
-        abs(random() % (select max_rowid from row_count)) + 1,
-        count + 1
-    from random_play_loop
-    where
-        -- Terminate when we have enough games.
-        json_array_length(gameids) < 10
-        -- It's possible that there aren't enough games and we don't want an
-        -- infinite loop if that happens.
-        and count < 1000
-),
--- Pull the IDs out of the JSON array in a CTE because that looks prettier.
-random_game_id as (
-    select value as GameId
-    from json_each((
-        select gameids
-        from random_play_loop
-        order by count desc
-        limit 1
-    ))
-)
-select Game.*
-from random_game_id
-join Game
-    on Game.Id = random_game_id.GameId;
-                """
-                |> fun sql -> conn.QueryAsync<Game>(sql, {| PrototypeId = Game.UNPUBLISHED_PROTOTYPE_ID |})
+            let! ids = RandomGames.pickByPlays dbContext 10 true
+            let! games = conn.QueryAsync<Game>("select * from Game where Id in @Ids", {| Ids = ids |})
             PreserveRecordFields<Game>
             
-            return { Games = randomGames }
+            // In the order they were picked, since the query returns them by Id
+            return { Games = games |> Seq.sortBy (fun g -> List.findIndex ((=) g.Id) ids) |> Seq.toList }
         }
         
     member this.mostPopularNowByPlayerCount (playerCount: int) =

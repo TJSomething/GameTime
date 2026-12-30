@@ -162,7 +162,8 @@ type PlayFetchProcessor(
                         select {
                             for p in db.Play do
                                 count "*" "Value"
-                                where (isIn p.Id newIds)
+                                where (p.GameId = id)
+                                andWhere (isIn p.Id newIds)
                         } |> db.GetConnection().SelectAsync<{| Value: int64 |}>
                     
                     let pageDupCount =

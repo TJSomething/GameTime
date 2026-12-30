@@ -84,3 +84,46 @@ let ``migration 22 refetches every game that BGG has`` () =
         let! dictionaries = conn.QueryAsync<int64> "select Id from XmlDictionary"
         Assert.Equal<int64 list>([ 1L ], List.ofSeq dictionaries)
     }
+
+[<Fact>]
+let ``migration 23 keeps every play and its game`` () =
+    task {
+        use conn = new SqliteConnection("Data Source=:memory:")
+        conn.Open()
+
+        let! _ =
+            conn.ExecuteAsync
+                """
+                    create table Migration (Id integer primary key);
+                    create table Game (Id integer primary key);
+                    create table Play
+                    (
+                        Id int identity constraint Play_pk primary key,
+                        GameId int not null,
+                        Length int not null,
+                        PlayerCount int not null, UserId int null, PlayedGregorianDay int null,
+                        foreign key(GameId) References Game(Id)
+                    );
+                    create index play_by_game_id on Play (GameId);
+                    insert into Game values (13), (822);
+                    insert into Play (Id, GameId, Length, PlayerCount, UserId, PlayedGregorianDay) values
+                        (3, 822, 45, 2, 7, 737000), (2, 13, 60, 4, null, null), (1, 822, 30, 5, 8, null);
+                """
+
+        // The second run has to do nothing
+        do! Migrate23.Run conn
+        do! Migrate23.Run conn
+
+        let! plays =
+            conn.QueryAsync<string>
+                "select concat_ws(',', GameId, Id, Length, PlayerCount, coalesce(UserId, '-'), coalesce(PlayedGregorianDay, '-'))
+                 from Play order by GameId, Id"
+
+        Assert.Equal<string list>([ "13,2,60,4,-,-"; "822,1,30,5,8,-"; "822,3,45,2,7,737000" ], List.ofSeq plays)
+
+        // One tree, with no indexes beside it
+        let! names = conn.QueryAsync<string> "select name from sqlite_master where tbl_name like 'Play%'"
+        Assert.Equal<string list>([ "Play" ], List.ofSeq names |> List.filter (fun n -> not (n.StartsWith "sqlite_autoindex")))
+        let! trees = conn.ExecuteScalarAsync<int64> "select count(distinct rootpage) from sqlite_master where tbl_name = 'Play'"
+        Assert.Equal(1L, trees)
+    }

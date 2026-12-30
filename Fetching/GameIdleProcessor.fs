@@ -163,8 +163,8 @@ type GameIdleProcessor
     
     /// Get a random list of games from BGG that's approximately weighted by plays, by:
     ///
-    /// 1. Fetch a random play from the database.
-    /// 2. Fetch a random page of plays for that play's game from BGG.
+    /// 1. Pick a random game from the database, weighted by plays.
+    /// 2. Fetch a random page of that game's plays from BGG.
     /// 3. Find a random username in that page.
     /// 4. Fetch a random page of plays for that user from BGG.
     /// 5. Take all game IDs on that page.
@@ -172,47 +172,8 @@ type GameIdleProcessor
         task {
             let conn = dbContext.GetConnection()
             
-            // Fetch a random play from the DB
-            // language=sql
-            let! randomPlays =
-                """
-with row_count as (
-    -- max(rowid) doesn't require a table scan like count(*)
-    select max(rowid) as max_rowid from Play
-),
-random_play_loop(play_id, next_rowid, count) as (
-    select
-        null,
-        abs(random() % (select max_rowid from row_count)) + 1 as next_row_id,
-        0
-    union all
-    select
-        case
-            when (
-                select count(*)
-                from Play
-                where Play.rowid = next_rowid
-            ) = 0 then
-                null
-            else
-                (select Id from Play where Play.rowid = next_rowid)
-            end,
-        abs(random() % (select max_rowid from row_count)) + 1,
-        count + 1
-    from random_play_loop
-    where
-        play_id is null
-        and count < 1000
-)
-select Play.*
-from random_play_loop
-join Play
-    on Play.Id = random_play_loop.play_id;
-            """ |> conn.QueryAsync<Play>
-            PreserveRecordFields<Play>
-            
-            // 
-            let gameIdOpt = randomPlays |> Seq.tryHead |> Option.map _.GameId
+            let! randomGames = RandomGames.pickByPlays dbContext 1 false
+            let gameIdOpt = List.tryHead randomGames
             
             let! randomGamePlaysPage =
                 match gameIdOpt with
