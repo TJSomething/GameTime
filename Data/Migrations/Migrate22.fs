@@ -14,6 +14,7 @@ open GameTime.Data.Entities
 ///
 /// - It's packed by GameXmlCodec with a dictionary from XmlDictionary, which is kept in the database so that a copy of
 ///   the database can be read by itself.
+/// - FetchedAt is unix seconds, UTC, like CacheItem.ExpiresAt. The dates in Game are local time without saying so.
 /// - It's apart from Game so that reading games doesn't have to skip over it.
 /// - BGG sends nothing for games without an ItemType, so there's nothing to refetch them for.
 let Run (conn: IDbConnection) =
@@ -40,7 +41,7 @@ let Run (conn: IDbConnection) =
                     (
                         GameId integer primary key not null,
                         DictionaryId int not null references XmlDictionary (Id),
-                        FetchedAt text not null,
+                        FetchedAt int not null,
                         Data blob not null
                     );
                 """

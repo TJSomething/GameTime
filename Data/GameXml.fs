@@ -52,7 +52,7 @@ let replace (db: DbContext) (txn: IDbTransaction) (gameId: int) (item: XElement)
                     """,
                     {| GameId = gameId
                        DictionaryId = GameXmlCodec.CURRENT_DICTIONARY
-                       FetchedAt = DateTime.Now
+                       FetchedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
                        Data = GameXmlCodec.pack dictionary item |},
                     txn)
             ()

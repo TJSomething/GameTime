@@ -1,6 +1,7 @@
 [<Xunit.Collection(GameTime.Tests.ScratchDatabase.COLLECTION)>]
 module GameTime.Tests.GameXmlTests
 
+open System
 open System.IO
 open System.Xml
 open System.Xml.Linq
@@ -35,7 +36,15 @@ let ``a game's XML reads back as BGG sent it, without the padding`` () =
         ScratchDatabase.connectionString.Value |> ignore
         use db = new DbContext()
         let before = XElement item
+        let started = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
         do! store db 8201 item
+
+        let! fetchedAt, storedAs =
+            db.GetConnection().QuerySingleAsync<struct (int64 * string)>(
+                "select FetchedAt, typeof(FetchedAt) from GameXml where GameId = 8201")
+
+        Assert.Equal("integer", storedAs)
+        Assert.InRange(fetchedAt, started, DateTimeOffset.UtcNow.ToUnixTimeSeconds())
         Assert.True(XNode.DeepEquals(before, item), "storing it changed the original")
 
         let! stored = GameXml.tryGet db 8201
