@@ -15,8 +15,14 @@ open ZstdSharp
 /// XmlDictionary in a migration, and raise this. Dictionaries that rows still use can never be changed or deleted.
 let CURRENT_DICTIONARY = 1
 
-/// Rows are written once per fetch, which takes seconds, so this takes the smallest size over speed
-let private LEVEL = 19
+/// The production server gets a small share of a CPU, and refetches pack every game. The highest level, 19, takes over 3
+/// times as long to save a byte per game.
+let private LEVEL = 15
+
+/// The last dictionary packed with and its compressor. Preparing a dictionary takes several times as long as packing a
+/// game, so it's kept. A compressor can't be used by two threads at once, so this is locked while packing.
+let private compressorLock = obj ()
+let mutable private lastCompressor: struct (byte array * Compressor) voption = ValueNone
 
 /// <summary>
 /// a dictionary that ships with the app, for the migration that stores it
@@ -63,10 +69,23 @@ let private toXmlBytes (item: XElement) =
 /// <summary>
 /// packs a game's item element, without the whitespace between elements
 /// </summary>
+/// <param name="dictionary">pass the same array each time, since a different one has to be prepared again</param>
 let pack (dictionary: byte array) (item: XElement) : byte array =
-    use compressor = new Compressor(LEVEL)
-    compressor.LoadDictionary dictionary
-    compressor.Wrap(toXmlBytes item).ToArray()
+    let bytes = toXmlBytes item
+
+    lock compressorLock (fun () ->
+        let compressor =
+            match lastCompressor with
+            | ValueSome(struct (last, compressor)) when obj.ReferenceEquals(last, dictionary) -> compressor
+            | previous ->
+                previous |> ValueOption.iter (fun struct (_, compressor) -> compressor.Dispose())
+                lastCompressor <- ValueNone
+                let compressor = new Compressor(LEVEL)
+                compressor.LoadDictionary dictionary
+                lastCompressor <- ValueSome(struct (dictionary, compressor))
+                compressor
+
+        compressor.Wrap(bytes).ToArray())
 
 /// <summary>
 /// the item element that pack was given

@@ -90,3 +90,16 @@ let ``the stored dictionary is the bundled one, which is a zstd dictionary`` () 
         Assert.Equal<byte array>(GameXmlCodec.bundledDictionary id, stored)
         Assert.Equal<byte array>([| 0x37uy; 0xA4uy; 0x30uy; 0xECuy |], stored[..3])
     }
+
+[<Fact>]
+let ``packing on several threads, with more than one copy of the dictionary, keeps every game's XML`` () =
+    let dictionaries = [| for _ in 1..2 -> GameXmlCodec.bundledDictionary GameXmlCodec.CURRENT_DICTIONARY |]
+
+    let results =
+        Array.Parallel.init 200 (fun i ->
+            let item = XElement(XName.Get "item", XAttribute(XName.Get "id", i), String('x', i))
+            let dictionary = dictionaries[i / 50 % 2]
+            string item, string (GameXmlCodec.unpack dictionary (GameXmlCodec.pack dictionary item)))
+
+    for expected, actual in results do
+        Assert.Equal(expected, actual)
