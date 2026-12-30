@@ -45,10 +45,12 @@ module Program =
                 .AddEnvironmentVariables("GAMETIME_")
                 .Build()
                 
-        configurationRoot["SentryDsn"]
-        |> Option.ofObj
-        |> Option.filter (String.IsNullOrWhiteSpace >> not)
-        |> Option.iter (ErrorReporting.configure builder.WebHost)
+        let sentryDsn =
+            configurationRoot["SentryDsn"]
+            |> Option.ofObj
+            |> Option.filter (String.IsNullOrWhiteSpace >> not)
+
+        sentryDsn |> Option.iter (ErrorReporting.configure builder.WebHost)
 
         // Shared with DbContext, since reading from a Litestream replica turns on read-only mode too
         let dbSettings = DbSettings.current ()
@@ -140,6 +142,12 @@ module Program =
         builder.Services.AddScoped<SpeedController>()
         
         let app = builder.Build()
+
+        // Otherwise a missing DSN looks the same as having no errors
+        if sentryDsn.IsSome then
+            app.Logger.LogInformation("Error reporting to Sentry is on")
+        else
+            app.Logger.LogInformation("Error reporting to Sentry is off, since SentryDsn isn't set")
 
         if not (builder.Environment.IsDevelopment()) then
             app.UseHsts() |> ignore
