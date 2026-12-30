@@ -1,9 +1,11 @@
 module GameTime.Tests.XmlFetcherTests
 
+open System
 open System.Diagnostics
 open System.Net
 open System.Net.Sockets
 open System.Text
+open System.Xml.Linq
 open GameTime.Common
 open GameTime.Fetching
 open Microsoft.Extensions.Logging.Abstractions
@@ -50,4 +52,42 @@ let ``requests are spaced by the configured delay, which a 429 doubles`` () =
         let gap = Stopwatch.GetElapsedTime(firstArrived, secondArrived).TotalMilliseconds
         Assert.InRange(gap, 190.0, 1500.0)
         Assert.InRange(Stopwatch.GetElapsedTime(secondArrived, retryArrived).TotalMilliseconds, 390.0, 1700.0)
+    }
+
+/// BGG has sent control characters raw, which XML doesn't allow even with CheckCharacters off. Play 52686658 of game
+/// 329873 (2021-07-08) had a 0x1D in a player's color. BGG's copy has since been fixed, so this is a reconstruction.
+[<Fact>]
+let ``characters that XML doesn't allow are removed, so the page loads the first time`` () =
+    task {
+        let url = $"http://localhost:{freePort ()}/"
+        use server = new HttpListener()
+        server.Prefixes.Add url
+        server.Start()
+
+        let config =
+            { PathBase = ""; BggFrontendToken = ""; BggBackendToken = "test"; BggRequestDelay = 200; ReadOnly = false }
+
+        let forbidden =
+            [ yield! [ '\u0000' .. '\u001F' ] |> List.except [ '\t'; '\n'; '\r' ]
+              '\uFFFE'
+              '\uFFFF' ]
+            |> List.toArray
+            |> String
+
+        let page =
+            $"<plays><play id=\"52686658\"><comments>a{forbidden}\tb\nc</comments>"
+            + "<players><player color=\"50\u201354 Ja\u001Dffa-bulous\"/></players></play></plays>"
+
+        let download = XmlFetcher(NullLogger.Instance, config).downloadXmlAsync (url, FetchPriority.Background)
+        let! context = server.GetContextAsync()
+        context.Response.Close(Encoding.UTF8.GetBytes page, true)
+
+        // A page that doesn't parse is requested again forever
+        let! doc = download.WaitAsync(TimeSpan.FromSeconds 10.0)
+        let play = doc.Root.Element(XName.Get "play")
+        Assert.Equal("a\tb\nc", play.Element(XName.Get "comments").Value)
+
+        Assert.Equal(
+            "50\u201354 Jaffa-bulous",
+            play.Element(XName.Get "players").Element(XName.Get "player").Attribute(XName.Get "color").Value)
     }
