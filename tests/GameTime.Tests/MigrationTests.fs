@@ -59,3 +59,28 @@ let ``migration 21 leaves only expansions to refetch`` () =
         let! versions = conn.QueryAsync<string> "select Id || ':' || coalesce(UpdateVersion, '-') from Game order by Id"
         Assert.Equal<string list>([ "1:5"; "2:4"; "3:5"; "4:2"; "5:-" ], List.ofSeq versions)
     }
+
+[<Fact>]
+let ``migration 22 refetches every game that BGG has`` () =
+    task {
+        use conn = new SqliteConnection("Data Source=:memory:")
+        conn.Open()
+
+        let! _ =
+            conn.ExecuteAsync
+                """
+                    create table Migration (Id integer primary key);
+                    create table Game (Id integer primary key, ItemType text null, UpdateVersion int null);
+                    insert into Game values
+                        (1, 'boardgame', 5), (2, 'boardgameexpansion', 4), (3, null, 5), (4, null, 2);
+                """
+
+        // The second run has to do nothing
+        do! Migrate22.Run conn
+        do! Migrate22.Run conn
+
+        let! versions = conn.QueryAsync<string> "select Id || ':' || UpdateVersion from Game order by Id"
+        Assert.Equal<string list>([ "1:5"; "2:4"; "3:6"; "4:2" ], List.ofSeq versions)
+        let! dictionaries = conn.QueryAsync<int64> "select Id from XmlDictionary"
+        Assert.Equal<int64 list>([ 1L ], List.ofSeq dictionaries)
+    }

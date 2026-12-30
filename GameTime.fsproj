@@ -31,6 +31,7 @@
         <Compile Include="Data\AppUser.fs" />
         <Compile Include="Data\Entities.fs" />
         <Compile Include="Data\DapperTypeHandlers.fs" />
+        <Compile Include="Data\GameXmlCodec.fs" />
         <Compile Include="Data\Migrations\Migrate0.fs" />
         <Compile Include="Data\Migrations\Migrate1.fs" />
         <Compile Include="Data\Migrations\Migrate2.fs" />
@@ -53,8 +54,10 @@
         <Compile Include="Data\Migrations\Migrate19.fs" />
         <Compile Include="Data\Migrations\Migrate20.fs" />
         <Compile Include="Data\Migrations\Migrate21.fs" />
+        <Compile Include="Data\Migrations\Migrate22.fs" />
         <Compile Include="Data\MigrationRunner.fs" />
         <Compile Include="Data\DbContext.fs" />
+        <Compile Include="Data\GameXml.fs" />
         <Compile Include="Data\DbCache.fs" />
         <Compile Include="Data\DbCacheCleanupService.fs" />
         <Compile Include="Fetching\XmlUtils.fs" />
@@ -113,8 +116,14 @@
         <PackageReference Include="Thoth.Json.Core" Version="0.10.1" />
         <PackageReference Include="Thoth.Json.Core.Auto" Version="0.2.0" />
         <PackageReference Include="Thoth.Json.System.Text.Json" Version="0.5.0" />
+        <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
     </ItemGroup>
     
+    <ItemGroup>
+        <!-- Migrations copy these into the database -->
+        <EmbeddedResource Include="Data\Dictionaries\GameXml1.zdict" LogicalName="GameXml1.zdict" />
+    </ItemGroup>
+
     <ItemGroup>
         <TrimmerRootAssembly Include="FSharp.Core" />
         <!-- Our records are read and built by reflection: PolyType for DbCache, Dapper for queries -->
