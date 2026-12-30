@@ -22,6 +22,7 @@
         <Compile Include="LinkedGamesTests.fs" />
         <Compile Include="GameSearchTests.fs" />
         <Compile Include="FinderCacheTests.fs" />
+        <Compile Include="HomeDashboardTests.fs" />
         <Compile Include="TitleFoldingTests.fs" />
         <Compile Include="GroupSpeedTests.fs" />
         <Compile Include="BggUserPlaysTests.fs" />
