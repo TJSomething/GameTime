@@ -104,6 +104,9 @@ type GameController(dbContext: DbContext, gameFetcher: GameFetcherService, confi
                 }
                 |> conn.SelectAsync<PlayerCountVote>
 
+            let! expansions = LinkedGamesQuery.getExpansions dbContext id
+            let! baseGames = LinkedGamesQuery.getBaseGames dbContext id
+
             let game = Seq.tryHead gameResult
             let gameOrder = gameFetcher.GetJobOrder(id)
 
@@ -233,7 +236,9 @@ type GameController(dbContext: DbContext, gameFetcher: GameFetcherService, confi
                     playerCountRatingTable = playerCountRatingTable,
                     usersRated = numRatings,
                     bayesAverageRating = bayesAverageRating,
-                    averageWeight = weight
+                    averageWeight = weight,
+                    expansions = expansions,
+                    baseGames = baseGames
                 )
 
             return

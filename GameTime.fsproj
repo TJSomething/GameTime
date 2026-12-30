@@ -88,6 +88,7 @@
         <Compile Include="LookUp\HomeDashboardService.fs" />
         <Compile Include="LookUp\LookUpView.fs" />
         <Compile Include="LookUp\LookUpController.fs" />
+        <Compile Include="Games\LinkedGamesQuery.fs" />
         <Compile Include="Games\ListingView.fs" />
         <Compile Include="Games\GameController.fs" />
         <Compile Include="Reporting\ReportManager.fs" />
