@@ -220,8 +220,8 @@ litestream restore -o GameTime.db 's3://BUCKET?endpoint=fly.storage.tigris.dev&r
   key is enough. The backup is in the root of the bucket, so the URL has no path.
 - Keep the quotes and the endpoint. Litestream doesn't use Fly's `AWS_ENDPOINT_URL_S3`.
 - It won't overwrite a database, so first move the old one away, along with its `-wal` and `-shm` files.
-- The copy has accounts in it and this repository is public, so never commit it. Git ignores `GameTime.db`, but not
-  other names or the `-wal` and `-shm` files.
+- The copy has accounts in it and this repository is public, so never commit it. Git ignores names ending in
+  `.db`, and their `-wal` and `-shm` files.
 
 ### Testing
 

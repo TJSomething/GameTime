@@ -3,7 +3,9 @@ obj/
 /packages/
 riderModule.iml
 /_ReSharper.Caches/
-/GameTime.db
+*.db
+*.db-wal
+*.db-shm
 /.idea
 /*.DotSettings.user
 /settings.json
