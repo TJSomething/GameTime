@@ -208,8 +208,8 @@ You need the .NET 9 SDK, and Node with pnpm to check the JavaScript.
 2. Run `dotnet run --project GameTime.fsproj`, and open <http://localhost:5069>.
 
 It creates the database and starts fetching from BGG straight away, as production does. To avoid that, set
-`GAMETIME_ReadOnly=true` with a database that's already migrated. `scripts/dump-prod-db.sh`, where you have it,
-downloads a copy of the production database.
+`GAMETIME_ReadOnly=true` with a database that's already migrated. The production database can be fetched
+from [Tigris](https://www.tigrisdata.com/) using [Litestream](https://github.com/benbjohnson/litestream).
 
 ### Testing
 
