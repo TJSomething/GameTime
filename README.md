@@ -31,7 +31,7 @@ sequenceDiagram
 
     alt when user requests new game
         GameController->>GameInitializationProcessor: User requested game ID
-    else once per minute
+    else every second
         GameIdleProcessor->>ActiveJobTracker: get active job count
         ActiveJobTracker->>GameIdleProcessor: number of active jobs
         opt if no job is active
@@ -95,6 +95,9 @@ the order that `GameTime.fsproj` lists them, so each folder can only use the one
 
 `Program.fs` puts them together. Each folder's namespace is `GameTime.` and its name.
 
+[Working on GameTime](docs/development.md) covers the intentions and assumptions behind the code, what production needs,
+and how to develop, test and release changes.
+
 ## Checking the JavaScript
 
 The scripts in `wwwroot/js` are served as they are, with no build step. Their types are in JSDoc comments, which
@@ -112,11 +115,12 @@ of Node that come with Corepack.
 
 Application-specific settings are set with settings.json or with the `GAMETIME_` environment variable prefix:
 
-- `sqliteConnectionString`: a connection string for SQLite (default: `Data Source=GameTime.db;Foreign Keys=True`)
+- `sqliteConnectionString`: a connection string for SQLite, such as `Data Source=GameTime.db;Foreign Keys=True`. Always
+  set it: without it, each connection gets an empty temporary database of its own.
 - `PathBase`: the base path for URLs (default is the empty string)
 - `CacheSizeBytes`: the size of the cache in bytes, used primarily for authentication
 - `BggFrontendToken`: the token for the frontend to call BGG
-- `BggBackendToken`: the token for the backend to call BGG
+- `BggBackendToken`: the token for the backend to call BGG, which read-only mode doesn't need
 - `BggRequestDelay`: how many milliseconds to wait after BGG answers before sending the next request (default: 2000).
   Each 429 doubles it until the server restarts. It must be at least 1.
 - `PrometheusMetricPort`: the port where Prometheus metrics are advertised. Defaults to 9090
