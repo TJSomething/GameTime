@@ -264,7 +264,7 @@ type SpeedView =
                       _maxlength "100" ]
               ul [ _id "game-matches"; _class "game-matches"; attr "aria-label" "Matching games"; attr "aria-live" "polite" ] []
               details [ _id "user-plays-section"; _class "user-plays" ] [
-                  summary [] [ str "Or pick from plays logged on BoardGameGeek" ]
+                  summary [ _roleButton; _class "outline" ] [ str "Or pick from plays logged on BoardGameGeek" ]
                   form [ _id "user-plays-form" ] [
                       div [ attr "role" "group" ] [
                           input [ _type "text"
