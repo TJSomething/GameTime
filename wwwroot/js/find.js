@@ -18,6 +18,11 @@ import { pathBase, setBusy } from "./helpers.js";
     let debounceTimer;
     /** @type {AbortController | undefined} */
     let inFlight;
+    /**
+     * What inFlight searches for
+     * @type {string | undefined}
+     */
+    let inFlightParams;
     /** @type {number | undefined} */
     let pollTimer;
 
@@ -71,6 +76,7 @@ import { pathBase, setBusy } from "./helpers.js";
         inFlight?.abort();
         const controller = new AbortController();
         inFlight = controller;
+        inFlightParams = params.toString();
 
         setBusy(status, true);
         try {
@@ -90,6 +96,7 @@ import { pathBase, setBusy } from "./helpers.js";
         } finally {
             if (inFlight === controller) {
                 inFlight = undefined;
+                inFlightParams = undefined;
                 // A search may already be waiting out its debounce
                 if (debounceTimer === undefined) setBusy(status, false);
             }
@@ -98,6 +105,13 @@ import { pathBase, setBusy } from "./helpers.js";
 
     const schedule = () => {
         clearTimeout(debounceTimer);
+        // Leaving a number field fires change after its input events already searched, and a field can be put back as it
+        // was. Apply and Clear don't come through here, so they can still retry a search that failed.
+        if (formParams().toString() === (inFlightParams ?? shownParams)) {
+            debounceTimer = undefined;
+            setBusy(status, inFlight !== undefined);
+            return;
+        }
         // Spin from now, not only once the request goes out, so the dimmed results don't look abandoned
         if (form.checkValidity()) setBusy(status, true);
         debounceTimer = setTimeout(() => {
