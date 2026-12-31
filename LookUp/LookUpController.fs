@@ -13,51 +13,41 @@ type LookUpController(dbContext: DbContext, config: AppConfig, logger: ILogger<L
     member this.Index() =
         task {
             let! gameCount =
-                DbCache.getOrCreate
-                    dbContext
-                    HomeDashboardService.GameCountCache
-                    ()
-                    (fun () -> HomeDashboardQuery(dbContext).gameCount())
-            
-            let lists =
-                [ RecentGames
-                  RandomGames
-                  for playerCount in [1..HomeDashboardService.PLAYER_COUNT_MAX] do
-                      MostPopularNow playerCount ]
+                DbCache.getOrCreate dbContext HomeDashboardService.GameCountCache () (fun () ->
+                    HomeDashboardQuery(dbContext).gameCount ())
+
+            let lists = [ RecentGames; RandomGames ]
 
             let! results = DbCache.getMany dbContext HomeDashboardService.ListCache lists
 
-            try 
+            try
                 let recentGames = results[RecentGames]
                 let randomGames = results[RandomGames]
 
-                let mutable mostPopularNow = Map.empty
-
-                for playerCount in [1..HomeDashboardService.PLAYER_COUNT_MAX] do
-                    mostPopularNow <- mostPopularNow.Add(playerCount, results[MostPopularNow playerCount].Games)
-                
                 return
                     Results.Content(
                         statusCode = 200,
                         contentType = "text/html",
-                        content = (
-                            LookUpView.Render(
+                        content =
+                            (LookUpView.Render(
                                 pathBase = config.PathBase,
                                 gameCount = gameCount.Count,
                                 recentGames = recentGames.Games,
                                 randomGames = randomGames.Games,
-                                mostPopularNowGames = mostPopularNow,
                                 bggToken = config.BggFrontendToken
-                            )
-                            |> RenderView.AsString.htmlDocument)
+                             )
+                             |> RenderView.AsString.htmlDocument)
                     )
             with :? KeyNotFoundException ->
                 return
                     Results.Content(
                         statusCode = 200,
                         contentType = "text/html",
-                        content = (
-                            BaseView.Render config.PathBase "Look up a game - GameTime" [p [] [ str "Starting up..." ]]
-                            |> RenderView.AsString.htmlDocument)
+                        content =
+                            (BaseView.Render
+                                config.PathBase
+                                "Look up a game - GameTime"
+                                [ p [] [ str "Starting up..." ] ]
+                             |> RenderView.AsString.htmlDocument)
                     )
         }

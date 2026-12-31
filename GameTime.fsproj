@@ -57,6 +57,7 @@
         <Compile Include="Data\Migrations\Migrate21.fs" />
         <Compile Include="Data\Migrations\Migrate22.fs" />
         <Compile Include="Data\Migrations\Migrate23.fs" />
+        <Compile Include="Data\Migrations\Migrate24.fs" />
         <Compile Include="Data\MigrationRunner.fs" />
         <Compile Include="Data\DbContext.fs" />
         <Compile Include="Data\RandomGames.fs" />
