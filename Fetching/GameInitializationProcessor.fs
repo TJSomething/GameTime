@@ -32,7 +32,7 @@ type GameInitializationProcessor
         jobTracker: ActiveJobTracker,
         serviceProvider: IServiceProvider
     ) =
-    let jobQueue: (int * FetchKind * FetchPriority) Channel = Channel.CreateUnbounded()
+    let jobQueue = ListableQueue<int * FetchKind * FetchPriority>()
 
     /// Counts a fetch as it starts, so one that fails still counts toward Game.MAX_FETCH_ATTEMPTS
     let countFetchAttempt (db: DbContext) (id: int) =
@@ -259,17 +259,17 @@ type GameInitializationProcessor
             if n = 0 then
                 List.rev acc
             else
-                match jobQueue.Reader.TryRead() with
-                | true, job -> loop (n - 1) (job :: acc)
-                | false, _ -> List.rev acc
+                match jobQueue.TryRead() with
+                | Some job -> loop (n - 1) (job :: acc)
+                | None -> List.rev acc
 
         loop count []
 
     /// Starts the job's game ahead of its batched fetch: false if the game is already in progress, or if starting it
     /// failed, which closes it again
-    let tryStartJob (dbContext: DbContext) (id: int, kind: FetchKind, _: FetchPriority) =
+    let tryStartJob (dbContext: DbContext) (id: int, kind: FetchKind, priority: FetchPriority) =
         task {
-            if not (jobTracker.StartJob(id)) then
+            if not (jobTracker.StartJob(id, priority)) then
                 return false
             else
                 try
@@ -289,7 +289,12 @@ type GameInitializationProcessor
         }
 
     /// The number of games queued but not started
-    member this.QueueLength = jobQueue.Reader.Count
+    member this.QueueLength = jobQueue.Count
+
+    /// The games queued but not started, first to last, with the priority they were queued with. A game can be in it
+    /// more than once.
+    member this.GetQueued() =
+        jobQueue.ToArray() |> Array.map (fun (id, _, priority) -> id, priority) |> Array.toList
 
     /// BGG's thing API takes at most this many IDs per request
     static member THING_BATCH_SIZE = 20
@@ -300,7 +305,7 @@ type GameInitializationProcessor
                 try
                     // Wait for one job, then take whatever else is already queued, so a backlog shares requests while
                     // a lone job goes out at once
-                    let! first = jobQueue.Reader.ReadAsync(stoppingToken)
+                    let! first = jobQueue.ReadAsync(stoppingToken)
                     let queued = first :: takeQueued (GameInitializationProcessor.THING_BATCH_SIZE - 1)
 
                     // Fresh scope per batch so nothing resolved here outlives it
@@ -360,6 +365,7 @@ type GameInitializationProcessor
                                     }
 
                                 if written then
+                                    jobTracker.SetStage(id, WaitingForPlays)
                                     do! playFetchChannel.WriteAsync((id, priority), stoppingToken)
                             | InfoOnly ->
                                 try
@@ -377,10 +383,10 @@ type GameInitializationProcessor
     /// queues a game the idle processor picked, behind anything a visitor asked for
     /// </summary>
     member this.Enqueue(id: int, kind: FetchKind) =
-        jobQueue.Writer.TryWrite((id, kind, FetchPriority.Background)) |> ignore
+        jobQueue.Enqueue((id, kind, FetchPriority.Background))
 
     /// <summary>
     /// queues a full fetch of a game a visitor asked for, whose BGG requests go before background ones
     /// </summary>
     member this.EnqueueFetch(id: int) =
-        jobQueue.Writer.TryWrite((id, Full, FetchPriority.UserRequested)) |> ignore
+        jobQueue.Enqueue((id, Full, FetchPriority.UserRequested))

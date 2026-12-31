@@ -67,6 +67,7 @@
         <Compile Include="Fetching\FetchMetrics.fs" />
         <Compile Include="Fetching\XmlFetcher.fs" />
         <Compile Include="Fetching\PlayStats.fs" />
+        <Compile Include="Fetching\ListableQueue.fs" />
         <Compile Include="Fetching\ActiveJobTracker.fs" />
         <Compile Include="Fetching\PlayFetchProcessor.fs" />
         <Compile Include="Fetching\ExpansionLinks.fs" />
@@ -101,6 +102,7 @@
         <Compile Include="Accounts\AppUserStore.fs" />
         <Compile Include="Accounts\AppRoleStore.fs" />
         <Compile Include="Accounts\FakeEmailSender.fs" />
+        <Compile Include="Accounts\QueueView.fs" />
         <Compile Include="Accounts\LoginView.fs" />
         <Compile Include="Accounts\LoginController.fs" />
         <Compile Include="Program.fs" />

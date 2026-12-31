@@ -71,7 +71,8 @@ type LoginView =
     static member RenderAccount(
         pathBase: string,
         email: string,
-        antiforgeryToken: string
+        antiforgeryToken: string,
+        queues: XmlNode
     ) =
         BaseView.Render
             pathBase
@@ -80,6 +81,7 @@ type LoginView =
                 p [] [ str $"You're logged in! Your email address is {email}." ]
                 p [] [ a [ _href $"{pathBase}/report" ] [ str "Reports" ] ]
                 button [_id "logout"] [ str "Log out" ]
+                queues
                 script [] [
                     // language=javascript
                     rawText $$"""

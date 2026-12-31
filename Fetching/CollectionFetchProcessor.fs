@@ -56,3 +56,6 @@ type CollectionFetchProcessor
 
     /// The number of collections queued but not started
     member this.QueueLength = queue.Length
+
+    /// See UsernameQueue.GetUsers
+    member this.GetUsers() = queue.GetUsers()

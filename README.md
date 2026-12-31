@@ -91,7 +91,7 @@ the order that `GameTime.fsproj` lists them, so each folder can only use the one
 - `LookUp`: looking a game up by name, and the lists of games on that page
 - `Games`: a game's page
 - `Reporting`: SQL reports for admins
-- `Accounts`: logging in and registering
+- `Accounts`: logging in and registering, and the fetch queues, which `/login` shows to whoever is logged in
 
 `Program.fs` puts them together. Each folder's namespace is `GameTime.` and its name.
 

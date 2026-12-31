@@ -7,6 +7,33 @@ open Microsoft.Extensions.Logging
 
 open GameTime.Common
 
+/// What's being fetched from BGG and what's waiting, each in the order it will be done
+type FetchQueues =
+    { /// Getting their info or plays now
+      GamesInProgress: ActiveJob list
+      GamesWaitingForInfo: ActiveJob list
+      GamesWaitingForPlays: ActiveJob list
+      /// BGG users whose collections were asked for, with whether each is being fetched now
+      Collections: (string * bool) list
+      /// The same, for users' latest plays
+      UserPlays: (string * bool) list }
+
+module FetchQueues =
+    /// <param name="queued">the games queued but not started. A game's page queues it on every visit until its fetch
+    /// starts, so repeats are left out, keeping the first place and the highest priority.</param>
+    let create (queued: (int * FetchPriority) list) (jobs: ActiveJob list) collections userPlays =
+        let waitingForPlays, inProgress = jobs |> List.partition (fun j -> j.Stage = WaitingForPlays)
+
+        { GamesInProgress = inProgress
+          GamesWaitingForInfo =
+            queued
+            |> List.groupBy fst
+            |> List.map (fun (id, repeats) ->
+                { Id = id; Priority = repeats |> List.map snd |> List.min; Stage = FetchingInfo })
+          GamesWaitingForPlays = waitingForPlays
+          Collections = collections
+          UserPlays = userPlays }
+
 type GameFetcherService(serviceProvider: IServiceProvider, logger: ILogger<GameFetcherService>, config: AppConfig) =
     inherit SupervisedService(logger)
 
@@ -110,6 +137,14 @@ type GameFetcherService(serviceProvider: IServiceProvider, logger: ILogger<GameF
     /// </summary>
     /// <param name="id">the BGG game ID</param>
     member this.GetJobOrder(id: int) = jobTracker.GetJobOrder(id)
+
+    /// Lists what's being fetched and what's waiting
+    member this.GetQueues() =
+        FetchQueues.create
+            (gameInitializationProcessor.GetQueued())
+            (jobTracker.GetJobs())
+            (collectionFetchProcessor.GetUsers())
+            (userPlaysFetchProcessor.GetUsers())
 
     override this.Workers =
         [ "Game info fetcher", gameInitializationProcessor.Start

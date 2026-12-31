@@ -44,3 +44,6 @@ type UserPlaysFetchProcessor
     member this.Start = queue.Start
     member this.Enqueue(username: string) = queue.Enqueue(username)
     member this.QueueLength = queue.Length
+
+    /// See UsernameQueue.GetUsers
+    member this.GetUsers() = queue.GetUsers()

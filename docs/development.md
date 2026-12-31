@@ -163,6 +163,9 @@ All of these share one `XmlFetcher`, which sends one request at a time, visitors
 | `CollectionFetchProcessor` | Fetches the games a user owns, for the finder |
 | `UserPlaysFetchProcessor` | Fetches a user's latest plays, for the group speed page |
 
+What they're working on and what's waiting is listed on `/login` once you're logged in. The queues are only in memory,
+so a restart empties them.
+
 The idle picker takes the first of these that it finds: unfinished games, games from an older fetcher version, BGG's hot
 list, random users' plays, random searches, and last the game that was updated longest ago. It gives up on unfinished
 and outdated games after 5 failures in a row (`Game.FetchAttempts`), but opening a game's page still fetches it.

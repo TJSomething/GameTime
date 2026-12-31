@@ -285,6 +285,7 @@ type PlayFetchProcessor(
             while (not stoppingToken.IsCancellationRequested) do
                 try
                     let! id, priority = playJobChannel.ReadAsync(stoppingToken)
+                    jobTracker.SetStage(id, FetchingPlays)
 
                     // Fresh scope per job so nothing resolved here outlives the job
                     use scope = serviceProvider.CreateAsyncScope()

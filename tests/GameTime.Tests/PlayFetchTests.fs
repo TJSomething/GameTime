@@ -57,7 +57,7 @@ let private fetchPlays (gameId: int) (total: int) (version: int option) (storedP
             }
 
         let processor = PlayFetchProcessor(download, services, queue.Reader, jobs)
-        jobs.StartJob gameId |> ignore
+        jobs.StartJob(gameId, FetchPriority.Background) |> ignore
         queue.Writer.TryWrite((gameId, FetchPriority.Background)) |> ignore
         let running = processor.Start stop.Token
 
