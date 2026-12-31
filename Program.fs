@@ -76,7 +76,9 @@ module Program =
             let BggFrontendToken = configurationRoot.GetValue<string>("BggFrontendToken")
             let BggBackendToken = configurationRoot.GetValue<string>("BggBackendToken")
             ArgumentNullException.ThrowIfNullOrWhiteSpace(BggFrontendToken, "BggFrontendToken")
-            ArgumentNullException.ThrowIfNullOrWhiteSpace(BggFrontendToken, "BggBackendToken")
+            // Read-only mode never calls BGG from here
+            if not ReadOnly then
+                ArgumentNullException.ThrowIfNullOrWhiteSpace(BggBackendToken, "BggBackendToken")
             {
                 PathBase = PathBase
                 BggFrontendToken = BggFrontendToken
