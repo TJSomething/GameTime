@@ -60,8 +60,7 @@ type FinderView =
             Sort = PopularAllTime }
           { Key = "rating"; Label = "Highest rated"; Description = "highest rated"; Sort = Rating }
           { Key = "fit"; Label = "Best at this count"; Description = "best suited to this count"; Sort = Fit }
-          { Key = "replayed"; Label = "Most replayed"; Description = "most replayed at this count"; Sort = Replayable }
-          { Key = "shortest"; Label = "Shortest"; Description = "shortest"; Sort = Shortest } ]
+          { Key = "replayed"; Label = "Most replayed"; Description = "most replayed at this count"; Sort = Replayable } ]
 
     static member RenderResults
         (pathBase: string, query: FinderForm, collection: FinderCollection, results: GameFinderResult list)

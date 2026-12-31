@@ -50,8 +50,6 @@ type GameFinderSort =
     | Fit
     /// Share of players back at least 6 months after their first play at this count, smoothed toward the average
     | Replayable
-    /// Shortest estimated time first
-    | Shortest
 
 type GameFinderSearch =
     { PlayerCount: int
@@ -97,7 +95,6 @@ type GameFinderQuery(dbContext: DbContext) =
         | Replayable ->
             "(COALESCE(r.ReturnedUsers, 0) + 100 * 0.2) / (COALESCE(r.EligibleUsers, 0) + 100.0) DESC, \
              RecentPlayers DESC"
-        | Shortest -> "ptp.PlayTime ASC, RecentPlayers DESC"
 
     /// Month number (see PlayStats.dateToMonth) of the game's last completed fetch. Plays are only as fresh as that
     /// fetch, so the recent window ends there rather than at today, which would undercount games not refetched lately.
