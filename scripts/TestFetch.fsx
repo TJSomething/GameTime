@@ -40,7 +40,7 @@ let bggToken = Environment.GetEnvironmentVariable("BGG_TOKEN")
 
 let help () =
     printfn "Try something like:"
-    printfn "BGG_TOKEN=\"$(jq -r '.BggBackendToken' settings.json)\" dotnet fsi TestFetch.fsx --format 'https://boardgamegeek.com/xmlapi2/thing?id=464134&stats=1'"
+    printfn "BGG_TOKEN=\"$(jq -r '.BggBackendToken' settings.json)\" dotnet fsi scripts/TestFetch.fsx --format 'https://boardgamegeek.com/xmlapi2/thing?id=464134&stats=1'"
     exit 1
 
 if bggToken = null || fsi.CommandLineArgs.Length = 0 then

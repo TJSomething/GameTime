@@ -209,7 +209,19 @@ You need the .NET 9 SDK, and Node with pnpm to check the JavaScript.
 
 It creates the database and starts fetching from BGG straight away, as production does. To avoid that, set
 `GAMETIME_ReadOnly=true` with a database that's already migrated. The production database can be fetched
-from [Tigris](https://www.tigrisdata.com/) using [Litestream](https://github.com/benbjohnson/litestream).
+from [Tigris](https://www.tigrisdata.com/) using [Litestream](https://github.com/benbjohnson/litestream):
+
+```sh
+export AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=...
+litestream restore -o GameTime.db 's3://BUCKET?endpoint=fly.storage.tigris.dev&region=auto'
+```
+
+- To get the bucket's name and create access keys, open "Tigris Object Storage" in the Fly web dashboard. A read-only
+  key is enough. The backup is in the root of the bucket, so the URL has no path.
+- Keep the quotes and the endpoint. Litestream doesn't use Fly's `AWS_ENDPOINT_URL_S3`.
+- It won't overwrite a database, so first move the old one away, along with its `-wal` and `-shm` files.
+- The copy has accounts in it and this repository is public, so never commit it. Git ignores `GameTime.db`, but not
+  other names or the `-wal` and `-shm` files.
 
 ### Testing
 
@@ -242,6 +254,18 @@ Look for new warnings, then run it against a scratch database and open the pages
 
 Never edit a migration that has been released. Migrations only go forward, so an older version may not work with a
 database that a newer one has migrated.
+
+### Seeing what BGG sends
+
+`scripts/TestFetch.fsx` fetches a URL the way the app does and prints the XML, indented if you add `--format`:
+
+```sh
+BGG_TOKEN="$(jq -r '.BggBackendToken' settings.json)" dotnet fsi scripts/TestFetch.fsx --format \
+  'https://boardgamegeek.com/xmlapi2/thing?id=13&stats=1'
+```
+
+It has its own copy of the character clean-up in `XmlFetcher`, so change both together. It doesn't wait between requests
+as the app does, so leave a few seconds between runs.
 
 ### Changing what's fetched
 
