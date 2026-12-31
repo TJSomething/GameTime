@@ -23,6 +23,7 @@
     <ItemGroup>
         <Compile Include="Common\AppConfig.fs" />
         <Compile Include="Common\ErrorReporting.fs" />
+        <Compile Include="Common\SignInKeys.fs" />
         <Compile Include="Common\SupervisedService.fs" />
         <Compile Include="Common\AppMetricsService.fs" />
         <Compile Include="Common\AntiforgeryFilterFactory.fs" />

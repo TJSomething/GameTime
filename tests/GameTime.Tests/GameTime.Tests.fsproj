@@ -14,6 +14,7 @@
         <Compile Include="FetchMetricsTests.fs" />
         <Compile Include="XmlFetcherTests.fs" />
         <Compile Include="ErrorReportingTests.fs" />
+        <Compile Include="SignInKeysTests.fs" />
         <Compile Include="MaintenanceServerTests.fs" />
         <Compile Include="MigrationTests.fs" />
         <Compile Include="RandomGamesTests.fs" />

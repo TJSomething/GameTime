@@ -52,6 +52,11 @@ module Program =
 
         sentryDsn |> Option.iter (ErrorReporting.configure builder.WebHost)
 
+        configurationRoot["KeysPath"]
+        |> Option.ofObj
+        |> Option.filter (String.IsNullOrWhiteSpace >> not)
+        |> Option.iter (SignInKeys.configure builder.Services)
+
         // Shared with DbContext, since reading from a Litestream replica turns on read-only mode too
         let dbSettings = DbSettings.current ()
         let ReadOnly = dbSettings.ReadOnly

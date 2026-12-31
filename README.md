@@ -124,6 +124,9 @@ Application-specific settings are set with settings.json or with the `GAMETIME_`
   gets unhandled exceptions and logged errors, each at most once an hour while it keeps happening, without visitors'
   cookies, query strings or IP addresses. Values logged with an error are sent too, as tags, and can include a BGG
   username or the full URL of a request to BGG.
+- `KeysPath`: a folder for the keys that sign login cookies, created if it's missing (default: ASP.NET's choice, usually
+  in the home directory). In a container, put it on a volume, or each deployment signs everyone out. The keys aren't
+  encrypted, and anyone who has them can sign in as anyone. Litestream doesn't copy them.
 - `ReadOnly`: when `true`, serve what's already in the database without changing it (default: `false`). The database
   is opened read-only, nothing is fetched from BGG, the dashboard and the finder's default search aren't
   refreshed, stats and searches that aren't cached are worked out on each request, and every POST but login and logout (refresh, reports, registration) gets a 503.
