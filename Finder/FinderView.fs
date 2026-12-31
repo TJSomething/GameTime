@@ -14,7 +14,8 @@ type FinderSortOption =
     { Key: string
       Label: string
       Description: string
-      Sort: GameFinderSort }
+      Sort: GameFinderSort
+      Details: string }
 
 type FinderForm =
     {
@@ -66,28 +67,41 @@ type FinderView =
     static member SortOptions =
         [ { Key = "popular"
             Label = "Most played lately"
-            Description = "most played lately (within the last 12 months) at this count"
-            Sort = Popular }
+            Description = "most played lately at this count"
+            Sort = Popular
+            Details = "This counts the number of unique players per month, totaled over the last 12 months." }
           { Key = "trending"
             Label = "Trending"
             Description = "trending at this count"
-            Sort = Trending }
+            Sort = Trending
+            Details =
+              "This sort considers the number of unique players per month for each of the last 12 months. Games are \
+               scored by how many more players they got in the last 3 months, compared to the 9 months before that. \
+               This uses Bayesian weighting, so games with few players will be ranked lower." }
           { Key = "alltime"
             Label = "Most played all-time"
             Description = "most played all-time at this count"
-            Sort = PopularAllTime }
+            Sort = PopularAllTime
+            Details = "This is the total unique players of this game, ever." }
           { Key = "rating"
             Label = "Highest rated"
             Description = "highest rated"
-            Sort = Rating }
+            Sort = Rating
+            Details = "This uses BoardGameGeek's Bayesian BGG Rating." }
           { Key = "fit"
             Label = "Best at this count"
             Description = "best suited to this count"
-            Sort = Fit }
+            Sort = Fit
+            Details =
+              "This is the percentage of votes that are best or recommended, though recommended votes only count for \
+               half. This uses Bayesian weighting, so games with few votes will be ranked lower." }
           { Key = "replayed"
             Label = "Most replayed"
             Description = "most replayed at this count"
-            Sort = Replayable } ]
+            Sort = Replayable
+            Details =
+              "This is the percentage of players who played a game, then played it again more than 6 months later. \
+               This uses Bayesian weighting, so games with few players will be ranked lower." } ]
 
     static member RenderResults
         (
